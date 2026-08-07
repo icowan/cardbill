@@ -1,0 +1,42 @@
+.statement-summary { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 36rpx; padding: 28rpx 12rpx; }
+.statement-summary > view { display: grid; gap: 8rpx; padding: 0 12rpx; border-right: 1rpx solid var(--line); text-align: center; }
+.statement-summary > view:last-child { border-right: 0; }
+.statement-summary text { color: var(--muted); font-size: 22rpx; }
+.statement-summary strong { font-size: 27rpx; }
+.repay { margin-top: 24rpx; padding: 28rpx; }
+.repay label { display: grid; gap: 14rpx; color: var(--muted); font-size: 25rpx; }
+.repay input { min-height: 84rpx; border-bottom: 1rpx solid var(--line); color: var(--ink); font-size: 48rpx; font-weight: 800; }
+.repay .primary { margin-top: 28rpx; }
+.form { margin-top: 36rpx; padding: 0 28rpx; }
+.form label { display: grid; gap: 12rpx; padding: 24rpx 0; border-bottom: 1rpx solid var(--line); color: var(--muted); font-size: 25rpx; }
+.form input { min-height: 64rpx; color: var(--ink); font-size: 31rpx; font-weight: 700; }
+.save { margin-top: 28rpx; }
+.account-balance { margin-top: 36rpx; padding: 32rpx; color: var(--muted); font-size: 26rpx; }
+.account-balance strong { display: block; margin-top: 12rpx; color: var(--ink); font-family: "IBM Plex Sans Condensed", sans-serif; font-size: 68rpx; }
+.loan-info { margin-top: 28rpx; }
+.loan-list { margin-top: 28rpx; }
+.timeline-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 18rpx; margin: 34rpx 0 42rpx; }
+.timeline-summary__item { padding: 22rpx 24rpx; border-top: 6rpx solid var(--green); background: #edf6f1; }
+.timeline-summary__item--scheduled { border-top-color: var(--amber); background: #fff7e8; }
+.timeline-summary__value { font-family: "IBM Plex Sans Condensed", sans-serif; font-size: 42rpx; font-weight: 800; line-height: 1; }
+.timeline-summary__label { margin-top: 10rpx; color: var(--muted); font-size: 23rpx; }
+.timeline-list { display: grid; gap: 38rpx; }
+.timeline-day__head { display: flex; align-items: baseline; gap: 14rpx; margin-bottom: 16rpx; }
+.timeline-day__date { font-size: 31rpx; font-weight: 800; }
+.timeline-day__weekday { color: var(--muted); font-size: 23rpx; }
+.timeline-events { position: relative; display: grid; gap: 14rpx; padding-left: 32rpx; }
+.timeline-events::before { position: absolute; top: 14rpx; bottom: 14rpx; left: 9rpx; width: 2rpx; background: var(--line); content: ""; }
+.timeline-event { position: relative; min-width: 0; }
+.timeline-event__marker { position: absolute; top: 30rpx; left: -30rpx; width: 16rpx; height: 16rpx; box-sizing: border-box; border: 4rpx solid var(--paper); border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2rpx var(--green); }
+.timeline-event--scheduled .timeline-event__marker { background: var(--amber); box-shadow: 0 0 0 2rpx var(--amber); }
+.timeline-event--income .timeline-event__marker { background: var(--blue); box-shadow: 0 0 0 2rpx var(--blue); }
+.timeline-event__body { min-width: 0; padding: 22rpx 24rpx; border: 1rpx solid var(--line); border-radius: 12rpx; background: var(--surface); }
+.timeline-event__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 20rpx; }
+.timeline-event__main { min-width: 0; }
+.timeline-event__title { overflow-wrap: anywhere; font-size: 29rpx; font-weight: 800; line-height: 1.35; }
+.timeline-event__meta { margin-top: 9rpx; color: var(--muted); font-size: 22rpx; line-height: 1.5; }
+.timeline-event__timing { color: var(--green); font-weight: 800; }
+.timeline-event--scheduled .timeline-event__timing { color: var(--amber); }
+.timeline-event--income .timeline-event__timing { color: var(--blue); }
+.timeline-event__amount { padding-top: 2rpx; font-family: "IBM Plex Sans Condensed", sans-serif; font-size: 28rpx; font-weight: 800; white-space: nowrap; }
+.timeline-event--income .timeline-event__amount { color: var(--blue); }

@@ -1,0 +1,31 @@
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://api.iomilo.com",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(go list:*)",
+      "WebSearch",
+      "WebFetch(domain:ai.google.dev)",
+      "WebFetch(domain:pkg.go.dev)",
+      "Bash(go get:*)",
+      "Bash(go mod edit:*)",
+      "Bash(go doc:*)",
+      "Bash(go build:*)",
+      "Bash(go mod tidy:*)",
+      "Bash(go clean:*)",
+      "Bash(grep:*)",
+      "Bash(test:*)",
+      "Bash(go test:*)"
+    ],
+    "deny": [],
+    "ask": []
+  },
+  "enabledPlugins": {
+    "document-skills@anthropic-agent-skills": true,
+    "context7@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": true,
+    "agent-sdk-dev@claude-plugins-official": true
+  }
+}

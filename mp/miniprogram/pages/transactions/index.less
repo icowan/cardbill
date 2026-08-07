@@ -1,0 +1,39 @@
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20rpx; margin-bottom: 32rpx; }
+.page-head__copy { flex: 1; min-width: 0; }
+.page-head .title { white-space: nowrap; }
+.add { flex: 0 0 88rpx; display: flex; align-items: center; justify-content: center; width: 88rpx; height: 88rpx; border-radius: 50%; background: var(--green); }
+.add__icon { width: 42rpx; height: 42rpx; }
+.chip-scroll { width: 100%; white-space: nowrap; }
+.chip-scroll .chip-row { display: inline-flex; min-width: 100%; box-sizing: border-box; }
+.tools { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; margin: 20rpx 0; }
+.tool { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10rpx; min-width: 0; min-height: 88rpx; background: transparent; color: var(--green); font-size: 26rpx; font-weight: 800; white-space: nowrap; }
+.tool__icon { width: 32rpx; height: 32rpx; }
+.transaction-list { overflow: hidden; }
+.transaction { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24rpx; min-height: 132rpx; padding: 20rpx 26rpx; box-sizing: border-box; border-bottom: 1rpx solid var(--line); }
+.transaction:last-child { border-bottom: 0; }
+.transaction__main { min-width: 0; }
+.transaction__main .row__title,.transaction__main .row__meta,.transaction__account { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transaction__account { margin-top: 7rpx; color: var(--muted); font-size: 22rpx; }
+.transaction__amount { align-self: start; padding-top: 4rpx; font-family: "IBM Plex Sans Condensed", sans-serif; font-size: 31rpx; font-weight: 800; white-space: nowrap; }
+.transaction__amount--income { color: var(--green); }
+.transaction__amount--transfer { color: var(--blue); }
+.occurrence-list,.calendar-list { overflow: hidden; }
+.occurrence { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12rpx 16rpx; padding: 22rpx 24rpx; border-bottom: 1rpx solid var(--line); }
+.occurrence:last-child,.calendar-item:last-child { border-bottom: 0; }
+.occurrence__main { min-width: 0; }
+.occurrence__refs { margin-top: 8rpx; color: var(--muted); font-size: 21rpx; overflow-wrap: anywhere; }
+.occurrence__detail { display: block; margin-top: 8rpx; padding: 0; }
+.occurrence__side { display: grid; justify-items: end; gap: 8rpx; }
+.occurrence__amount { font-size: 29rpx; font-weight: 800; white-space: nowrap; }
+.occurrence__status { color: var(--muted); font-size: 22rpx; }
+.occurrence__actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12rpx; }
+.occurrence__button { min-height: 76rpx; font-size: 25rpx; }
+.calendar-item { display: flex; align-items: center; gap: 16rpx; min-height: 116rpx; padding: 0 24rpx; border-bottom: 1rpx solid var(--line); }
+.calendar-item__date { flex: 0 0 94rpx; color: var(--muted); font-size: 23rpx; }
+.calendar-item__main { flex: 1; min-width: 0; }
+.inline-error,.inline-success { margin: 20rpx 0; padding: 18rpx 22rpx; border-radius: 10rpx; font-size: 25rpx; line-height: 1.45; }
+.inline-error { border: 1rpx solid #edc3c0; background: #fffafa; color: var(--red); }
+.inline-success { border: 1rpx solid #b8d9c7; background: #f1f8f3; color: var(--green); }
+.refresh-error { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.refresh-error text { flex: 1; min-width: 0; }
+.load-more { display: block; margin: 26rpx auto 8rpx; }

@@ -1,0 +1,11 @@
+<navigation-bar title="隐私偏好" color="#171c18" background="#f4f6f1"></navigation-bar>
+<view class="page page--compact">
+  <view class="eyebrow">隐私与数据</view><view class="title">你决定数据怎么留</view><view class="subtitle">设置会保存到服务端账号。没有开启的授权不会被前端默认替你打开。</view>
+  <state-panel wx:if="{{loading}}" state="loading" title="正在读取偏好" message="请稍等一下。"></state-panel>
+  <state-panel wx:elif="{{unavailable}}" state="empty" title="隐私偏好暂不可用" message="服务端尚未开启隐私偏好接口。"></state-panel>
+  <state-panel wx:elif="{{error && !preferences}}" state="error" title="隐私偏好读取失败" message="{{error}}" action-label="重新读取" bind:action="retry"></state-panel>
+  <block wx:elif="{{preferences}}">
+    <view wx:if="{{error}}" class="privacy-error" aria-role="alert">{{error}}</view>
+    <view class="surface privacy-list"><view class="privacy-row"><view class="privacy-row__main"><view class="privacy-row__title">识别原图留存</view><view class="privacy-row__meta">删除后不能再次从原图恢复识别结果。</view></view><picker range="{{retentionOptions}}" value="{{retentionIndex}}" bindchange="changeRetention"><view class="picker-value">{{retentionOptions[retentionIndex]}}</view></picker></view><view class="privacy-row"><view class="privacy-row__main"><view class="privacy-row__title">改进服务分析</view><view class="privacy-row__meta">只记录同意后的分析数据，不影响手动记账和导出。</view></view><switch checked="{{preferences.analyticsConsent}}" disabled="{{saving}}" bindchange="toggleAnalytics" color="#176b4d"></switch></view></view>
+  </block>
+</view>

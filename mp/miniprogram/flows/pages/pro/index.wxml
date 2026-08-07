@@ -1,0 +1,4 @@
+<navigation-bar title="明账 Pro" color="#171c18" background="#f4f6f1"></navigation-bar>
+<view class="page page--compact">
+  <view class="eyebrow">权益与配额</view><view class="title">明账 Pro 暂未开放</view><view class="pro-status"><state-panel state="empty" title="当前没有可用的 Pro 服务" message="套餐、支付、订单和退款会在服务端能力上线后再开放。"></state-panel></view>
+</view>

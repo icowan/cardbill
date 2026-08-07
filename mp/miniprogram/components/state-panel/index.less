@@ -1,0 +1,7 @@
+.panel { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 260rpx; padding: 36rpx; box-sizing: border-box; border: 1rpx solid var(--line); border-radius: 12rpx; background: var(--surface); }
+.panel__mark { display: flex; align-items: center; justify-content: center; width: 56rpx; height: 56rpx; border-radius: 50%; background: var(--lime); font-weight: 900; }
+.panel--error .panel__mark { background: #f8d9d7; color: var(--red); }
+.panel--loading .panel__mark { background: #e8ece9; color: var(--muted); }
+.panel__title { margin-top: 24rpx; font-size: 34rpx; font-weight: 800; }
+.panel__message { margin-top: 12rpx; color: var(--muted); font-size: 28rpx; line-height: 1.55; }
+.panel__action { min-height: 80rpx; margin: 24rpx 0 0; padding: 0; background: transparent; color: var(--green); font-size: 28rpx; font-weight: 800; }

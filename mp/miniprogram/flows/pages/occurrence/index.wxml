@@ -1,0 +1,12 @@
+<navigation-bar title="周期账实例" color="#171c18" background="#f4f6f1"></navigation-bar>
+<view class="page page--compact">
+  <state-panel wx:if="{{loading}}" state="loading" title="正在读取实例" message="请稍等一下。"></state-panel>
+  <state-panel wx:elif="{{unavailable}}" state="empty" title="周期账暂不可用" message="服务端尚未开启周期账能力。" action-label="返回" bind:action="back"></state-panel>
+  <state-panel wx:elif="{{error && !occurrence}}" state="error" title="实例读取失败" message="{{error}}" action-label="返回" bind:action="back"></state-panel>
+  <block wx:elif="{{occurrence}}">
+    <view class="eyebrow">{{scheduledText}} · {{occurrence.status}}</view><view class="title">{{occurrence.merchant}}</view><view class="occurrence-amount">{{occurrence.kind === 'income' ? '+' : '-'}}{{amountText}}</view>
+    <view wx:if="{{resultText}}" class="result" aria-role="status">{{resultText}}</view><view wx:if="{{error}}" class="error" aria-role="alert">{{error}}</view>
+    <view class="surface detail-list"><view class="detail-row"><text>账户</text><text>{{accountName}}</text></view><view class="detail-row"><text>分类</text><text>{{categoryName}}</text></view><view class="detail-row"><text>计划时间</text><text>{{occurrence.scheduledAt}}</text></view><view class="detail-row"><text>规则 ID</text><text>{{occurrence.ruleId}}</text></view><view class="detail-row"><text>幂等键</text><text>{{occurrence.idempotencyKey}}</text></view><view class="detail-row"><text>版本</text><text>{{occurrence.version}}</text></view><view wx:if="{{occurrence.transactionId}}" class="detail-row"><text>流水 ID</text><text>{{occurrence.transactionId}}</text></view><view wx:if="{{occurrence.confirmedAt}}" class="detail-row"><text>确认时间</text><text>{{occurrence.confirmedAt}}</text></view><view wx:if="{{occurrence.skippedAt}}" class="detail-row"><text>跳过时间</text><text>{{occurrence.skippedAt}}</text></view></view>
+    <view wx:if="{{occurrence.status === 'pending'}}" class="button-stack"><button class="primary" data-action="confirm" loading="{{busy && action === 'confirm'}}" disabled="{{busy}}" bindtap="act">确认入账</button><button class="secondary" data-action="skip" loading="{{busy && action === 'skip'}}" disabled="{{busy}}" bindtap="act">跳过实例</button></view><button wx:else class="secondary back-button" bindtap="back">返回待确认</button>
+  </block>
+</view>

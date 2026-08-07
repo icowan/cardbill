@@ -1,0 +1,11 @@
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20rpx; margin-bottom: 36rpx; }
+.page-head > view { flex: 1; min-width: 0; }
+.family { flex: 0 0 88rpx; display: flex; align-items: center; justify-content: center; width: 88rpx; height: 88rpx; border: 1rpx solid var(--line); border-radius: 50%; background: var(--surface); }
+.family__icon { width: 40rpx; height: 40rpx; }
+.net { padding: 36rpx 32rpx; }
+.net__amount { margin-top: 12rpx; font-family: "IBM Plex Sans Condensed", sans-serif; font-size: 72rpx; font-weight: 700; }
+.net__meta { margin-top: 14rpx; color: var(--muted); font-size: 26rpx; }
+.statement { display: flex; align-items: center; justify-content: space-between; min-height: 116rpx; padding: 0 28rpx; border-bottom: 1rpx solid var(--line); }
+.statement:last-child { border-bottom: 0; }
+.statement--overdue .row__title { color: var(--red); }
+.statement--partial .row__title { color: var(--amber); }

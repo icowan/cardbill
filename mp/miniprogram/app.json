@@ -1,0 +1,89 @@
+{
+  "pages": [
+    "pages/today/index",
+    "pages/transactions/index",
+    "pages/weekly/index",
+    "pages/assets/index"
+  ],
+  "subpackages": [
+    {
+      "root": "auth",
+      "pages": [
+        "pages/login/index"
+      ]
+    },
+    {
+      "root": "flows",
+      "pages": [
+        "pages/onboarding/index",
+        "pages/capture/index",
+        "pages/record/index",
+        "pages/import/index",
+        "pages/report/index",
+        "pages/account/index",
+        "pages/family/index",
+        "pages/settings/index",
+        "pages/rules/index",
+        "pages/export/index",
+        "pages/privacy/index",
+        "pages/occurrence/index",
+        "pages/dev/index"
+      ]
+    }
+  ],
+  "window": {
+    "navigationBarTextStyle": "black",
+    "navigationStyle": "custom",
+    "backgroundColor": "#f4f6f1"
+  },
+  "tabBar": {
+    "color": "#667069",
+    "selectedColor": "#176b4d",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/today/index",
+        "text": "今天",
+        "iconPath": "assets/tabbar/today.png",
+        "selectedIconPath": "assets/tabbar/today-active.png"
+      },
+      {
+        "pagePath": "pages/transactions/index",
+        "text": "每一笔",
+        "iconPath": "assets/tabbar/transactions.png",
+        "selectedIconPath": "assets/tabbar/transactions-active.png"
+      },
+      {
+        "pagePath": "pages/weekly/index",
+        "text": "周刊",
+        "iconPath": "assets/tabbar/weekly.png",
+        "selectedIconPath": "assets/tabbar/weekly-active.png"
+      },
+      {
+        "pagePath": "pages/assets/index",
+        "text": "家底",
+        "iconPath": "assets/tabbar/assets.png",
+        "selectedIconPath": "assets/tabbar/assets-active.png"
+      }
+    ]
+  },
+  "usingComponents": {
+    "navigation-bar": "/components/app-navigation/index",
+    "amount-hero": "/components/amount-hero/index",
+    "state-panel": "/components/state-panel/index",
+    "ledger-list": "/components/ledger-list/index"
+  },
+  "style": "v2",
+  "rendererOptions": {
+    "skyline": {
+      "defaultDisplayBlock": true,
+      "disableABTest": true,
+      "sdkVersionBegin": "3.0.0",
+      "sdkVersionEnd": "15.255.255"
+    }
+  },
+  "componentFramework": "glass-easel",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

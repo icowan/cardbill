@@ -1,0 +1,16 @@
+<navigation-bar title="周刊" back="{{false}}" color="#171c18" background="#f4f6f1"></navigation-bar>
+<view class="page">
+  <view class="eyebrow">每周复盘</view><view class="title">少看图，多做决定</view>
+  <state-panel wx:if="{{loading}}" state="loading" title="正在生成本周账页" message="把流水整理成人话结论。"></state-panel>
+  <state-panel wx:elif="{{error}}" state="error" title="周刊暂时不可用" message="{{error}}"></state-panel>
+  <block wx:elif="{{report}}">
+    <state-panel wx:if="{{report.status === 'insufficient_data'}}" state="empty" title="再记几天就有结论" message="{{report.insight}}"></state-panel>
+    <block wx:else>
+      <view class="report-lead surface"><view class="eyebrow">{{report.weekLabel}}</view><view class="report-lead__amount">{{spentText}}</view><view class="report-lead__change">比上周 {{changeText}}</view><view class="report-lead__insight">{{report.insight}}</view><view class="report-lead__action"><text class="annotation">{{report.action}}</text></view><button class="text-button" data-view="action" bindtap="openView">编辑下周行动</button></view>
+      <view class="section"><view class="section__head"><view class="section__title">钱花到哪里</view><button class="text-button" data-view="category" bindtap="openView">分类报表</button></view><view class="surface"><view wx:for="{{categories}}" wx:key="name" class="category"><view class="category__line"><view>{{item.name}}</view><view>{{item.amountText}} · {{item.percent}}%</view></view><view class="track"><view class="track__fill" style="width: {{item.percent}}%"></view></view></view></view><view class="chart-summary">文字摘要：{{report.topCategory}}是本周最大支出，图表信息不依赖颜色辨认。</view></view>
+    </block>
+    <view class="section"><view class="section__head"><view class="section__title">预算</view><button class="text-button" data-view="budget" bindtap="openView">管理</button></view><view class="surface"><view wx:for="{{budgets}}" wx:key="id" class="metric"><view class="category__line"><view>{{item.category}}</view><view>{{item.spentText}} / {{item.limitText}}</view></view><view class="track"><view class="track__fill" style="width: {{item.progress}}%"></view></view></view></view></view>
+    <view class="section"><view class="section__head"><view class="section__title">储蓄目标</view><button class="text-button" data-view="goal" bindtap="openView">管理</button></view><view class="surface"><view wx:for="{{goals}}" wx:key="id" class="metric"><view class="category__line"><view>{{item.name}}</view><view>{{item.savedText}} / {{item.targetText}}</view></view><view class="track"><view class="track__fill track__fill--blue" style="width: {{item.progress}}%"></view></view></view></view></view>
+    <view class="report-links"><button class="secondary" data-view="monthly" bindtap="openView">月度现金流</button><button class="secondary" data-view="yearly" bindtap="openView">年度报表</button></view>
+  </block>
+</view>

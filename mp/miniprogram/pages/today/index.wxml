@@ -1,0 +1,25 @@
+<navigation-bar title="明账" back="{{false}}" color="#171c18" background="#f4f6f1" right-icon="/assets/icons/settings.png" bind:rightaction="openSettings"></navigation-bar>
+<view class="page">
+  <view class="today-head">
+    <view class="today-head__meta"><view class="eyebrow">今天 · 钱终于看得懂</view><picker range="{{bookNames}}" bindchange="changeBook"><view class="book-switch">{{bookName}}⌄</view></picker></view>
+    <view class="title">先看还能花多少</view>
+  </view>
+  <state-panel wx:if="{{loading}}" state="loading" title="正在整理账本" message="收入、账单和最近流水正在汇总。"></state-panel>
+  <block wx:elif="{{error}}"><state-panel state="error" title="{{needsLogin ? '请先登录' : '这次没读到账'}}" message="{{error}}" action-label="{{needsLogin ? '微信登录' : '重新读取'}}" bind:action="retry"></state-panel><button wx:if="{{canConfigureApi && !needsLogin}}" class="text-button server-config" bindtap="openServerConfig">配置服务地址</button></block>
+  <block wx:else>
+    <amount-hero label="本月可安排" amount="{{amountText}}" status="{{safeStatus}}" detail="{{safeStatus === 'ready' ? '本周已花 ' + weekSpentText : explanation}}" bind:explain="explain"></amount-hero>
+    <view class="quick-actions">
+      <button class="quick quick--primary" bindtap="openCapture"><view class="quick__mark"><image class="quick__icon" src="/assets/icons/image.png" mode="aspectFit"></image></view><view class="quick__label">截图 / 拍票记账</view></button>
+      <button class="quick" bindtap="openManual"><view class="quick__mark"><image class="quick__icon" src="/assets/icons/pen-line.png" mode="aspectFit"></image></view><view class="quick__label">手动记一笔</view></button>
+    </view>
+    <view class="section" wx:if="{{tasks.length}}">
+      <view class="section__head"><view class="section__title">要处理的事</view><view class="eyebrow">{{tasks.length}} 项</view></view>
+      <view class="surface"><view wx:for="{{tasks}}" wx:key="id" class="task task--{{item.tone}}" data-route="{{item.route}}" bindtap="openTask" aria-role="button"><view><view class="row__title">{{item.title}}</view><view class="row__meta">{{item.detail}}</view></view><view>›</view></view></view>
+    </view>
+    <view class="section">
+      <view class="section__head"><view class="section__title">最近记下的</view><view class="eyebrow">按发生时间</view></view>
+      <ledger-list wx:if="{{recent.length}}" items="{{recent}}" bind:select="openTransaction"></ledger-list>
+      <state-panel wx:else state="empty" title="还没有第一笔" message="消费后发一张支付截图，或直接手动填写。" action-label="记第一笔" bind:action="openCapture"></state-panel>
+    </view>
+  </block>
+</view>

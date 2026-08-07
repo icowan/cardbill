@@ -1,0 +1,59 @@
+name: mingzhang
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+jobs:
+  release-one:
+    runs-on: ubuntu-latest
+    env:
+      TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/mingzhang_test?sslmode=disable
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: mingzhang_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.26.x", cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mp/package-lock.json }
+      - run: make mingzhang-check
+      - run: go test -race ./internal/repository/financecore ./internal/mingzhang/app
+      - run: go run ./cmd/mingzhang migrate core up
+        env:
+          ENV: production
+          DATABASE_DRIVER: postgres
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/mingzhang_test?sslmode=disable
+          JWT_SIGNING_KEY: 01234567890123456789012345678901
+          WECHAT_APP_ID: ci
+          WECHAT_APP_SECRET: ci-secret
+      - run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d mingzhang_test -c 'CREATE EXTENSION IF NOT EXISTS vector'
+      - run: go run ./cmd/mingzhang migrate vector up
+        env:
+          ENV: production
+          DATABASE_DRIVER: postgres
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/mingzhang_test?sslmode=disable
+          JWT_SIGNING_KEY: 01234567890123456789012345678901
+          WECHAT_APP_ID: ci
+          WECHAT_APP_SECRET: ci-secret
+          VECTOR_ENABLED: true
+          EMBEDDING_BASE_URL: https://embedding.invalid
+          EMBEDDING_API_KEY: ci-only
+          EMBEDDING_MODEL: text-embedding-1536
+      - run: go test -run '^$' -bench BenchmarkReport100KPostgres -benchtime=5x ./internal/repository/financecore
+        env:
+          BENCH_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/mingzhang_test?sslmode=disable
+      - run: npm ci
+        working-directory: mp
+      - run: npm run lint && npm test -- --run
+        working-directory: mp

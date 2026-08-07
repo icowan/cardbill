@@ -1,0 +1,412 @@
+package util
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"fmt"
+	kithttp "github.com/go-kit/kit/transport/http"
+	"github.com/pkg/errors"
+	"io"
+	"math/rand"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"time"
+)
+
+func ReadFileByPath(filePth string) ([]byte, error) {
+	f, err := os.Open(filePth)
+	if err != nil {
+		return nil, err
+	}
+
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+func GetFilePath(fileName string, uploadPath string) (filePath string, newFileName string) {
+	fileSuffix := path.Ext(fileName)
+	rd := RandomInt(100, 999)
+	rdStr := strconv.Itoa(rd)
+	newFileName = Md5Str(fileName+rdStr) + fileSuffix
+	filePath = uploadPath + "/" + newFileName[0:2] + "/" + newFileName[2:4] + "/"
+	return
+}
+
+func MakeFilePath(path string) (err error) {
+	_, err = os.Stat(path)
+	if err == nil {
+		return
+	}
+	if os.IsExist(err) {
+		return
+	}
+	err = os.MkdirAll(path, 0777)
+	_ = os.Chmod(path, 0777)
+	return
+}
+
+func RandomInt(start int, end int) int {
+	rand.Seed(time.Now().UnixNano())
+	random := rand.Intn(end - start)
+	random = start + random
+	return random
+}
+
+func ReadFileAndWrite(file io.Writer, filePath string) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		fmt.Println("Error opening file:", err)
+		return
+	}
+	defer f.Close()
+	io.Copy(file, f)
+}
+
+type FileItem struct {
+	FiledName string
+	FiledPath string
+	IsDir     bool
+}
+
+type ParamItem struct {
+	FiledName  string
+	FiledValue interface{}
+	FiledType  string
+}
+
+type HeaderItem struct {
+	FiledName  string
+	FiledValue string
+}
+
+const (
+	FiledTypeString  = "string"
+	FiledTypeFloat64 = "float64"
+	FiledTypeInt     = "int"
+	FiledTypeBool    = "bool"
+)
+
+func UploadFile(url string, filePaths []FileItem, params []ParamItem, headers []HeaderItem) (res *http.Response, err error) {
+
+	// 创建一个Buffer，用于存储POST请求体
+	var requestBody bytes.Buffer
+	writer := multipart.NewWriter(&requestBody)
+
+	// 添加文件
+	if len(filePaths) > 0 {
+		for _, v := range filePaths {
+			f, _ := writer.CreateFormFile(v.FiledName, filepath.Base(v.FiledPath))
+			ReadFileAndWrite(f, v.FiledPath)
+		}
+	}
+
+	//添加参数
+	if len(params) > 0 {
+		for _, v := range params {
+			field, _ := writer.CreateFormField(v.FiledName)
+			// 默认字符串，其它类型作断言处理
+			switch v.FiledType {
+			case FiledTypeFloat64:
+				field.Write([]byte(fmt.Sprintf("%f", v.FiledValue.(float64))))
+			case FiledTypeInt:
+				field.Write([]byte(fmt.Sprintf("%d", v.FiledValue.(int))))
+			case FiledTypeBool:
+				field.Write([]byte(fmt.Sprintf("%t", v.FiledValue.(bool))))
+			default:
+				field.Write([]byte(v.FiledValue.(string)))
+			}
+		}
+	}
+
+	writer.Close()
+
+	// 发送POST请求到Python接口
+	request, err := http.NewRequest("POST", url, &requestBody)
+	if err != nil {
+		return
+	}
+
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	//添加header 参数
+	if (len(headers)) > 0 {
+		for _, v := range headers {
+			request.Header.Set(v.FiledName, v.FiledValue)
+		}
+	}
+
+	client := &http.Client{}
+	response, err := client.Do(request)
+	if err != nil {
+		return
+	}
+
+	//defer response.Body.Close()
+
+	return response, nil
+}
+
+func ReadFile(filePath string) (multipart.File, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		fmt.Println("Error opening file:", err)
+		return nil, err
+	}
+	//defer f.Close()
+
+	return f, nil
+}
+
+// WriteAudioFile 转存文件
+func WriteAudioFile(audioStr, fileDir, suffix string) (filepath string, err error) {
+	//创建目录
+	err = MakeFilePath(fileDir)
+	if err != nil {
+		return "", err
+	}
+	// 将base64字符串解码
+	data, err := base64.StdEncoding.DecodeString(audioStr)
+	if err != nil {
+		return "", err
+	}
+	// 将解码后的字符串写入文件
+	fileName := Krand(10, 1)
+	filepath = fmt.Sprintf("%s/%s.%s", fileDir, fileName, suffix)
+
+	err = os.WriteFile(filepath, data, 0644)
+	if err != nil {
+		return "", err
+	}
+	return
+}
+
+func FormatBytes(bytes int64) string {
+	const unit = 1024
+	if bytes < unit {
+		return fmt.Sprintf("%dB", bytes)
+	}
+	div, exp := int64(unit), 0
+	for n := bytes / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f%cB", float64(bytes)/float64(div), "KMGTPE"[exp])
+}
+
+// WriteFile 文件临时存储
+func WriteFile(file multipart.File, handler *multipart.FileHeader, fileDir string) (filePath, fileName string, err error) {
+	// 创建新文件并将内容写入其中
+	filePath, fileName = GetFilePath(handler.Filename, fileDir)
+	err = MakeFilePath(filePath)
+	if err != nil {
+		return "", "", err
+	}
+	filePathName := filePath + fileName
+
+	newFile, err := os.Create(filePathName)
+	if err != nil {
+		return "", "", err
+	}
+	defer newFile.Close()
+
+	io.Copy(newFile, file)
+
+	return filePathName, fileName, nil
+}
+
+// File 实现 multipart.File 接口所需的方法
+type File struct {
+	*bytes.Reader
+}
+
+func (f *File) Close() error {
+	return nil // bytes.Reader 不需要关闭资源，所以这里返回 nil 即可
+}
+
+// NewFile 创建一个新的 File 实例，该实例满足 multipart.File 接口
+func NewFile(data []byte) *File {
+	return &File{
+		bytes.NewReader(data),
+	}
+}
+
+// NewFileHeader 创建一个新的 multipart.FileHeader 实例
+func NewFileHeader(fieldname, filename string, size int64) *multipart.FileHeader {
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, fieldname, filename))
+	//header.Set("Content-Type", "application/octet-stream")
+	return &multipart.FileHeader{
+		Filename: filename,
+		Header:   header,
+		Size:     size,
+	}
+}
+
+// FileExists checks if a file exists and is not a directory before we
+// try using it to prevent further errors.
+func FileExists(filename string) bool {
+	info, err := os.Stat(filename)
+	if os.IsNotExist(err) {
+		return false
+	}
+	return !info.IsDir()
+}
+
+// GetHttpFileBody 获取http文件内容
+func GetHttpFileBody(ctx context.Context, fileUrl string, httpClientOpts ...kithttp.ClientOption) (body []byte, err error) {
+	u, err := url.Parse(fileUrl)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "url.Parse(%s)", fileUrl)
+	}
+	bodyByte, err := kithttp.NewClient(http.MethodGet, u, func(ctx context.Context, request *http.Request, i interface{}) error {
+		return nil
+	}, func(ctx context.Context, response2 *http.Response) (response interface{}, err error) {
+		if response2.StatusCode != http.StatusOK {
+			if response2.Body != nil {
+				b, _ := io.ReadAll(response2.Body)
+				err = errors.Errorf("http status code: %d, body: %s", response2.StatusCode, string(b))
+			}
+			return nil, err
+		}
+		return io.ReadAll(response2.Body)
+	}, httpClientOpts...).Endpoint()(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return bodyByte.([]byte), nil
+}
+
+type FileInfo struct {
+	os.FileInfo
+	ContentType string
+}
+
+// GetFileList 取读目录下的文件列表
+func GetFileList(dirPth string) (files []FileInfo, err error) {
+	dir, err := os.ReadDir(dirPth)
+	if err != nil {
+		return nil, err
+	}
+	for _, fi := range dir {
+		info, err := fi.Info()
+		if err != nil {
+			continue
+		}
+		fullPath := filepath.Join(dirPth, info.Name())
+		fileInfo := FileInfo{
+			FileInfo: info,
+		}
+		// 判断是否为软链，如果是软链获取真实文件路径
+		if !info.IsDir() {
+			if link, err := os.Readlink(fullPath); err == nil {
+				fullPath = link
+				f, err := os.Open(fullPath)
+				if err != nil {
+					continue
+				}
+				// 读取文件的前 512 个字节
+				buffer := make([]byte, 512)
+				if _, rErr := f.Read(buffer); rErr != nil {
+					continue
+				}
+				_ = f.Close()
+				// 使用 net/http 包的 DetectContentType 函数来获取文件类型
+				info, _ = f.Stat()
+				fileInfo.FileInfo = info
+				fileInfo.ContentType = http.DetectContentType(buffer)
+			}
+		}
+		files = append(files, fileInfo)
+	}
+	return files, nil
+}
+
+// SaveMultipartFileToTempFile 将 multipart.File 保存为 os.File
+func SaveMultipartFileToTempFile(file multipart.File, filename string) (*os.File, error) {
+	// 创建目标文件
+	dst, err := os.CreateTemp("", filename)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create file: %w", err)
+	}
+
+	// 将 multipart.File 的内容复制到目标文件
+	if _, err := io.Copy(dst, file); err != nil {
+		dst.Close()
+		return nil, fmt.Errorf("failed to copy file content: %w", err)
+	}
+
+	// 将文件指针移动到文件开始位置
+	if _, err := dst.Seek(0, 0); err != nil {
+		dst.Close()
+		return nil, fmt.Errorf("failed to seek file: %w", err)
+	}
+
+	return dst, nil
+}
+
+// MultipartToReader 将 multipart.File 转换为 io.Reader
+func MultipartToReader(file multipart.File) (io.Reader, error) {
+	// 读取 multipart.File 的内容
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file: %w", err)
+	}
+
+	return bytes.NewReader(data), nil
+}
+
+// DataURL 结构体
+type DataURL struct {
+	MediaType string
+	Data      []byte
+}
+
+// ParseDataURL 解析 Data URL 字符串并返回 DataURL 结构体
+func ParseDataURL(dataURL string) (*DataURL, error) {
+	// 正则表达式匹配 data URL 格式
+	re := regexp.MustCompile(`^data:([^;]+);base64,(.+)$`)
+	matches := re.FindStringSubmatch(dataURL)
+
+	if len(matches) != 3 {
+		return nil, fmt.Errorf("invalid data URL format")
+	}
+
+	mediaType := matches[1]
+	base64Data := matches[2]
+
+	// 解码 base64 数据
+	data, err := base64.StdEncoding.DecodeString(base64Data)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode base64: %v", err)
+	}
+
+	return &DataURL{
+		MediaType: mediaType,
+		Data:      data,
+	}, nil
+}
+
+// GetFileExtension 根据媒体类型返回文件扩展名
+func GetFileExtension(mediaType string) string {
+	switch mediaType {
+	case "image/png":
+		return ".png"
+	case "image/jpeg", "image/jpg":
+		return ".jpg"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	case "image/svg+xml":
+		return ".svg"
+	default:
+		return ".bin"
+	}
+}

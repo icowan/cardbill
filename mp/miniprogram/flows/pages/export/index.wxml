@@ -1,0 +1,14 @@
+<navigation-bar title="导出数据" color="#171c18" background="#f4f6f1"></navigation-bar>
+<view class="page page--compact">
+  <view class="eyebrow">个人资料与账本</view><view class="title">把自己的数据带走</view><view class="subtitle">导出任务由服务端生成 ZIP。下载令牌只能使用一次，不会向页面暴露服务器文件地址。</view>
+  <state-panel wx:if="{{loading}}" state="loading" title="正在确认导出能力" message="请稍等一下。"></state-panel>
+  <state-panel wx:elif="{{unavailable}}" state="empty" title="数据导出暂未开放" message="服务端开启导出能力后，这里才会创建真实导出任务。"></state-panel>
+  <block wx:else>
+    <view class="scope-tabs"><view class="scope-tab {{scope === 'profile' ? 'scope-tab--active' : ''}}" data-scope="profile" bindtap="chooseScope">个人资料</view><view class="scope-tab {{scope === 'book' ? 'scope-tab--active' : ''}}" data-scope="book" bindtap="chooseScope">完整账本</view></view>
+    <view class="surface scope-note">个人资料导出包含你的资料和隐私偏好。完整账本导出包含当前账本的账户、分类、流水、预算、目标、账单和贷款，只允许账本所有者创建与下载。</view>
+    <view wx:if="{{scope === 'book' && currentBook}}" class="export-meta surface"><view class="export-meta__row"><text>当前账本</text><text class="export-meta__value">{{currentBook.name}}</text></view><view class="export-meta__row"><text>账本权限</text><text class="export-meta__value">{{isBookOwner ? '所有者，可导出' : '成员，不可导出'}}</text></view></view>
+    <view wx:if="{{error}}" class="export-error" aria-role="alert"><view>{{error}}</view><button wx:if="{{canSwitchToProfile}}" class="text-button" bindtap="switchToProfile">改为导出个人资料</button><button wx:elif="{{!task}}" class="text-button" bindtap="retry">重新创建</button></view>
+    <view class="export-actions"><button wx:if="{{!task}}" class="primary" loading="{{creating}}" disabled="{{creating}}" bindtap="createExport">创建导出任务</button><button wx:elif="{{task.status === 'preparing'}}" class="secondary" loading="{{polling}}" disabled="true">{{statusText}}</button><button wx:elif="{{task.status === 'ready'}}" class="primary" loading="{{downloadState === 'token' || downloadState === 'downloading'}}" disabled="{{downloadState === 'token' || downloadState === 'downloading' || downloadState === 'saved'}}" bindtap="download">{{downloadState === 'saved' ? '文件已保存' : '获取一次性下载文件'}}</button><button wx:elif="{{task.status === 'failed' || task.status === 'expired'}}" class="primary" bindtap="createExport">重新创建导出</button></view>
+    <view wx:if="{{task}}" class="export-meta surface"><view class="export-meta__row"><text>任务状态</text><text class="export-meta__value">{{statusText}}</text></view><view class="export-meta__row"><text>有效期至</text><text class="export-meta__value">{{task.expiresAt}}</text></view></view>
+  </block>
+</view>

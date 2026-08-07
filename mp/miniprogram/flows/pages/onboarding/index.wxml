@@ -1,0 +1,47 @@
+<navigation-bar title="开始使用明账" color="#171c18" background="#f4f6f1"></navigation-bar>
+<view class="page page--compact onboarding-page">
+  <view class="progress"><view class="progress__fill" style="width: {{progress}}%"></view></view>
+  <view class="eyebrow">第 {{step + 1}} / {{total}} 步</view>
+  <view class="title">{{title}}</view>
+  <view class="subtitle">{{subtitle}}</view>
+
+  <view wx:if="{{step === 0}}" class="choices">
+    <view wx:for="{{goalOptions}}" wx:key="value" class="choice {{draft.primaryGoal === item.value ? 'choice--active' : ''}}" data-value="{{item.value}}" bindtap="selectGoal" aria-role="radio" aria-checked="{{draft.primaryGoal === item.value}}"><view class="choice__radio"></view><view>{{item.label}}</view></view>
+  </view>
+
+  <view wx:elif="{{step === 1}}" class="form-stack">
+    <view class="field"><view class="field-label">月收入（元）</view><input class="field-input" type="digit" value="{{incomeYuan}}" data-field="incomeYuan" bindinput="onAmountInput" placeholder="例如 12000"></input></view>
+    <view class="field"><view class="field-label">月固定支出（元）</view><input class="field-input" type="digit" value="{{fixedCostsYuan}}" data-field="fixedCostsYuan" bindinput="onAmountInput" placeholder="例如 5000"></input></view>
+    <view class="field"><view class="field-label">每月储蓄目标（元）</view><input class="field-input" type="digit" value="{{goalYuan}}" data-field="goalYuan" bindinput="onAmountInput" placeholder="例如 2000"></input></view>
+  </view>
+
+  <view wx:elif="{{step === 2}}" class="choices">
+    <view wx:for="{{kindOptions}}" wx:key="value" class="choice choice--with-detail {{draft.book.kind === item.value ? 'choice--active' : ''}}" data-value="{{item.value}}" bindtap="selectKind"><view class="choice__radio"></view><view><view>{{item.label}}</view><view class="choice__detail">{{item.detail}}</view></view></view>
+    <view class="field"><view class="field-label">账本名称</view><input class="field-input" value="{{draft.book.name}}" bindinput="onBookNameInput" placeholder="给这本账起个名字"></input></view>
+  </view>
+
+  <view wx:elif="{{step === 3}}" class="form-stack">
+    <view wx:if="{{draft.accounts.length}}" class="account-list surface"><view wx:for="{{draft.accounts}}" wx:key="name" class="account-row"><view><view class="row__title">{{item.name}}</view><view class="row__meta">{{item.institution || '未填写机构'}} · {{item.type}}</view></view><view class="remove-account" data-index="{{index}}" bindtap="removeAccount">移除</view></view></view>
+    <view class="field"><view class="field-label">账户名称</view><input class="field-input" value="{{accountDraft.name}}" data-field="name" bindinput="onAccountInput" placeholder="例如 招商银行储蓄卡"></input></view>
+    <view class="account-types"><view wx:for="{{accountOptions}}" wx:key="value" class="type-chip {{accountDraft.type === item.value ? 'type-chip--active' : ''}}" data-value="{{item.value}}" bindtap="selectAccountType">{{item.label}}</view></view>
+    <view class="field"><view class="field-label">机构（可选）</view><input class="field-input" value="{{accountDraft.institution}}" data-field="institution" bindinput="onAccountInput" placeholder="例如 招商银行"></input></view>
+    <view class="field"><view class="field-label">初始余额（元）</view><input class="field-input" type="digit" value="{{accountBalanceYuan}}" bindinput="onAccountBalanceInput" placeholder="没有就填 0"></input></view>
+    <button class="secondary add-account" bindtap="addAccount">添加账户</button>
+    <view class="skip-note">没有要带入的账户，可以直接继续。</view>
+  </view>
+
+  <view wx:elif="{{step === 4}}" class="form-stack">
+    <view class="surface settings-list"><view class="row"><view><view class="row__title">每周账页</view><view class="row__meta">周日晚提醒查看周刊</view></view><switch checked="{{draft.reminders.weeklyReportReminder}}" data-field="weeklyReportReminder" bindchange="toggleReminder" color="#176b4d"></switch></view><view class="row"><view><view class="row__title">信用卡还款</view><view class="row__meta">到期前 3 天提醒</view></view><switch checked="{{draft.reminders.cardDueReminder}}" data-field="cardDueReminder" bindchange="toggleReminder" color="#176b4d"></switch></view></view>
+    <button wx:if="{{oneTimeTemplates.length}}" class="secondary subscribe-button" loading="{{authorizing}}" disabled="{{authorizing}}" data-mode="one_time" bindtap="authorizeSubscriptions">授权一次性提醒</button><button wx:if="{{longTermTemplates.length}}" class="secondary subscribe-button" loading="{{authorizing}}" disabled="{{authorizing}}" data-mode="long_term" bindtap="authorizeSubscriptions">授权持续提醒</button>
+    <view wx:if="{{templateError}}" class="skip-note">{{templateError}}</view><view wx:elif="{{!oneTimeTemplates.length && !longTermTemplates.length}}" class="skip-note">当前部署没有开启微信提醒，可以关闭开关后继续。</view>
+  </view>
+
+  <view wx:else class="confirm surface">
+    <view class="confirm__title">{{draft.book.name}}</view><view class="confirm__meta">{{draft.book.kind === 'family' ? '家庭账本' : '个人账本'}} · {{draft.accounts.length}} 个初始账户</view>
+    <view class="confirm__line">收入基线 ¥{{incomeYuan || '0'}} · 固定支出 ¥{{fixedCostsYuan || '0'}}</view>
+    <view class="confirm__line">{{draft.reminders.weeklyReportReminder || draft.reminders.cardDueReminder ? '已开启提醒偏好' : '暂不开启提醒'}}</view>
+  </view>
+
+  <view wx:if="{{error}}" class="form-error">{{error}}</view>
+  <view class="onboarding-actions"><button class="secondary" bindtap="previous">{{step === 0 ? '返回' : '上一步'}}</button><button class="primary" loading="{{saving}}" disabled="{{saving}}" bindtap="next">{{step === total - 1 ? '创建并进入' : '继续'}}</button></view>
+</view>

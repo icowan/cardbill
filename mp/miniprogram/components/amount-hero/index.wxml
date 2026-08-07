@@ -1,0 +1,6 @@
+<view class="hero" aria-label="{{label}} {{amount}}">
+  <view class="hero__label">{{label}}</view>
+  <view class="hero__amount">{{status === 'ready' ? amount : '--'}}</view>
+  <view class="hero__detail">{{detail}}</view>
+  <button class="hero__explain" bindtap="explain">钱怎么算的</button>
+</view>

@@ -1,0 +1,26 @@
+.mode-tabs { display: flex; gap: 12rpx; margin-top: 32rpx; }
+.mode-tab { flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 84rpx; border: 1rpx solid var(--line); border-radius: 10rpx; background: var(--surface); color: var(--muted); font-size: 28rpx; font-weight: 700; }
+.mode-tab--active { border-color: var(--green); background: #e9f3ee; color: var(--green); }
+.rule-list { margin-top: 28rpx; overflow: hidden; }
+.rule-row { display: flex; align-items: center; gap: 16rpx; min-height: 124rpx; padding: 18rpx 24rpx; box-sizing: border-box; border-bottom: 1rpx solid var(--line); }
+.rule-row:last-child { border-bottom: 0; }
+.rule-row__main { flex: 1; min-width: 0; }
+.rule-row__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 29rpx; font-weight: 800; }
+.rule-row__meta { margin-top: 8rpx; color: var(--muted); font-size: 24rpx; line-height: 1.45; overflow-wrap: anywhere; }
+.rule-row__side { flex: 0 0 auto; display: grid; justify-items: end; gap: 8rpx; min-width: 90rpx; }
+.rule-row__amount { font-size: 27rpx; font-weight: 800; white-space: nowrap; }
+.rule-row__state { color: var(--muted); font-size: 22rpx; }
+.rule-actions { display: flex; align-items: center; gap: 8rpx; margin-left: 8rpx; }
+.rule-actions .text-button { min-width: 72rpx; padding: 0 8rpx; font-size: 24rpx; }
+.rule-actions .danger-text { color: var(--red); }
+.editor { margin-top: 28rpx; padding: 0 28rpx; }
+.editor__title { padding: 24rpx 0; border-bottom: 1rpx solid var(--line); font-size: 32rpx; font-weight: 800; }
+.editor label { display: grid; gap: 12rpx; padding: 24rpx 0; border-bottom: 1rpx solid var(--line); color: var(--muted); font-size: 25rpx; }
+.editor label:last-child { border-bottom: 0; }
+.editor input { min-height: 64rpx; color: var(--ink); font-size: 30rpx; font-weight: 700; }
+.editor picker { min-height: 64rpx; }
+.picker-value { min-height: 64rpx; color: var(--ink); font-size: 29rpx; font-weight: 700; line-height: 64rpx; }
+.editor-actions { display: grid; gap: 16rpx; margin-top: 20rpx; }
+.editor-hint { margin-top: 16rpx; color: var(--muted); font-size: 23rpx; line-height: 1.5; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; min-height: 88rpx; margin-top: 28rpx; }
+.section-head__title { font-size: 32rpx; font-weight: 800; }

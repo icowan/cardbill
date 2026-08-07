@@ -1,0 +1,15 @@
+<view class="weui-navigation-bar {{extClass}}">
+  <view class="weui-navigation-bar__inner" style="color: {{color}}; background: {{background}}; {{displayStyle}}; {{barStyle}};">
+    <view class="weui-navigation-bar__side" style="{{sideStyle}}">
+      <view wx:if="{{back}}" bindtap="back" class="weui-navigation-bar__back" hover-class="weui-active" aria-role="button" aria-label="返回"><view class="weui-navigation-bar__back-icon"></view></view>
+      <slot wx:elif="{{!homeButton}}" name="left"></slot>
+    </view>
+    <view class="weui-navigation-bar__center">
+      <view wx:if="{{loading}}" class="weui-navigation-bar__loading" aria-role="alert"><view class="weui-loading" aria-role="img" aria-label="加载中"></view></view>
+      <text wx:if="{{title}}" class="weui-navigation-bar__title">{{title}}</text>
+      <slot wx:else name="center"></slot>
+    </view>
+    <view class="weui-navigation-bar__side" style="{{sideStyle}}"></view>
+    <view wx:if="{{rightIcon}}" class="weui-navigation-bar__right-action" style="{{actionStyle}}" bindtap="rightAction" hover-class="weui-active" aria-role="button" aria-label="更多操作"><image class="weui-navigation-bar__right-icon" src="{{rightIcon}}" mode="aspectFit"></image></view>
+  </view>
+</view>

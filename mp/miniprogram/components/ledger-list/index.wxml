@@ -1,0 +1,6 @@
+<view class="ledger surface">
+  <view wx:for="{{items}}" wx:key="id" class="ledger__row" data-id="{{item.id}}" bindtap="select" aria-role="button" aria-label="{{item.merchant}} {{item.amountText}}">
+    <view class="ledger__main"><view class="ledger__merchant">{{item.merchant}}</view><view class="ledger__meta">{{item.category}} · {{item.accountName}} · {{item.dateText}}</view></view>
+    <view class="ledger__amount">-{{item.amountText}}</view>
+  </view>
+</view>

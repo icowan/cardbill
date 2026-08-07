@@ -1,2 +1,12 @@
 .idea/
 app.cfg
+.gstack/
+.env.mingzhang
+.env
+.env.prod
+.codex/config.toml
+storage/
+mingzhang
+mp/node_modules/
+mp/miniprogram/miniprogram_npm/
+mp/project.private.config.json
