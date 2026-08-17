@@ -43,6 +43,12 @@ func (t *tracingRepository) ListCategories(ctx context.Context, accountID uint, 
 	return t.Repository.ListCategories(ctx, accountID, bookPublicID)
 }
 
+func (t *tracingRepository) UpdateAccountDetails(ctx context.Context, accountID uint, bookPublicID, publicID string, input AccountPatchInput) (res *AccountBalance, err error) {
+	ctx, span := t.tracer.Start(ctx, "financecore.UpdateAccountDetails", trace.WithAttributes(attribute.Int64("account.id", int64(accountID)), attribute.String("book.id", bookPublicID), attribute.String("finance_account.id", publicID)))
+	defer func() { finishRepositorySpan(span, err) }()
+	return t.Repository.UpdateAccountDetails(ctx, accountID, bookPublicID, publicID, input)
+}
+
 func (t *tracingRepository) CreateCategory(ctx context.Context, accountID uint, bookPublicID string, input CategoryInput) (res *model.FinanceCategory, err error) {
 	ctx, span := t.tracer.Start(ctx, "financecore.CreateCategory", trace.WithAttributes(attribute.Int64("account.id", int64(accountID)), attribute.String("book.id", bookPublicID), attribute.String("category.kind", input.Kind)))
 	defer func() { finishRepositorySpan(span, err) }()
@@ -61,6 +67,18 @@ func (t *tracingRepository) SaveBudget(ctx context.Context, accountID uint, book
 	return t.Repository.SaveBudget(ctx, accountID, bookPublicID, input)
 }
 
+func (t *tracingRepository) UpdateBudget(ctx context.Context, accountID uint, bookPublicID, publicID string, input BudgetUpdateInput) (res *BudgetDTO, err error) {
+	ctx, span := t.tracer.Start(ctx, "financecore.UpdateBudget", trace.WithAttributes(attribute.Int64("account.id", int64(accountID)), attribute.String("book.id", bookPublicID), attribute.String("budget.id", publicID)))
+	defer func() { finishRepositorySpan(span, err) }()
+	return t.Repository.UpdateBudget(ctx, accountID, bookPublicID, publicID, input)
+}
+
+func (t *tracingRepository) SaveGoal(ctx context.Context, accountID uint, bookPublicID string, input GoalInput) (res *model.FinanceSavingsGoal, err error) {
+	ctx, span := t.tracer.Start(ctx, "financecore.SaveGoal", trace.WithAttributes(attribute.Int64("account.id", int64(accountID)), attribute.String("book.id", bookPublicID), attribute.String("goal.id", input.ID)))
+	defer func() { finishRepositorySpan(span, err) }()
+	return t.Repository.SaveGoal(ctx, accountID, bookPublicID, input)
+}
+
 func (t *tracingRepository) CreateLiability(ctx context.Context, accountID uint, bookPublicID string, input LiabilityInput) (*model.FinanceLiability, error) {
 	ctx, span := t.tracer.Start(ctx, "financecore.CreateLiability")
 	defer span.End()
@@ -77,4 +95,25 @@ func (t *tracingRepository) DeleteLiability(ctx context.Context, accountID uint,
 	ctx, span := t.tracer.Start(ctx, "financecore.DeleteLiability")
 	defer span.End()
 	return t.Repository.DeleteLiability(ctx, accountID, bookPublicID, publicID)
+}
+
+func (t *tracingRepository) RecordRecognitionRepayment(ctx context.Context, accountID uint, bookPublicID string, input RecognitionRepaymentInput) (res *TransactionDTO, err error) {
+	ctx, span := t.tracer.Start(ctx, "financecore.RecordRecognitionRepayment", trace.WithAttributes(
+		attribute.Int64("account.id", int64(accountID)),
+		attribute.String("book.id", bookPublicID),
+		attribute.String("statement.id", input.StatementPublicID),
+	))
+	defer func() { finishRepositorySpan(span, err) }()
+	return t.Repository.RecordRecognitionRepayment(ctx, accountID, bookPublicID, input)
+}
+
+func (t *tracingRepository) ValidateRecognitionTransactions(ctx context.Context, accountID uint, bookPublicID string, inputs []RecognitionTransactionInput, requireExisting bool) (err error) {
+	ctx, span := t.tracer.Start(ctx, "financecore.ValidateRecognitionTransactions", trace.WithAttributes(
+		attribute.Int64("account.id", int64(accountID)),
+		attribute.String("book.id", bookPublicID),
+		attribute.Int("transaction.count", len(inputs)),
+		attribute.Bool("transaction.require_existing", requireExisting),
+	))
+	defer func() { finishRepositorySpan(span, err) }()
+	return t.Repository.ValidateRecognitionTransactions(ctx, accountID, bookPublicID, inputs, requireExisting)
 }

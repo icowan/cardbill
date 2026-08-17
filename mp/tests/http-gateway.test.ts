@@ -12,7 +12,7 @@ describe('HttpFinanceGateway', () => {
       request: (option: { url: string; header: Record<string, string>; success(response: unknown): void }) => {
         requestURL = option.url
         authorization = option.header.Authorization || ''
-        option.success({ statusCode: 200, header: {}, data: { success: true, data: { recognition: { enabled: false, maxUploadBytes: 10485760 }, import: { csv: false, xlsx: false, pdf: false }, rules: false, recurring: false, timeline: false, privacy: false, dataExport: false, pro: false } } })
+        option.success({ statusCode: 200, header: {}, data: { success: true, data: { recognition: { enabled: false, maxUploadBytes: 10485760, schemaVersion: 2, supportedKinds: ['expense', 'income', 'transfer', 'repayment', 'refund'] }, import: { csv: false, xlsx: false, pdf: false }, rules: false, recurring: false, timeline: false, privacy: false, dataExport: false, pro: false } } })
       },
     } })
 
@@ -197,11 +197,35 @@ describe('HttpFinanceGateway', () => {
 
     const category = await gateway.categories.create({ name: '加油', kind: 'expense' })
     expect(category.ok).toBe(true)
-    const result = await gateway.budgets.save({ id: '', categoryId: 'category-fuel', category: '加油', limitFen: 40000, spentFen: 0, period: '2026-08' })
+    const result = await gateway.budgets.save({ categoryId: 'category-fuel', category: '加油', limitFen: 40000, period: '2026-08' })
 
     expect(result.ok).toBe(true)
     expect(requests[1]).toMatchObject({ url: 'https://api.example.test/api/v1/books/book-1/categories', method: 'POST', data: { name: '加油', kind: 'expense' } })
-    expect(requests[2]).toMatchObject({ url: 'https://api.example.test/api/v1/books/book-1/budgets', method: 'PUT', data: expect.objectContaining({ categoryId: 'category-fuel' }) })
+    expect(requests[2]).toEqual({ url: 'https://api.example.test/api/v1/books/book-1/budgets', method: 'PUT', data: { categoryId: 'category-fuel', category: '加油', limitFen: 40000, period: '2026-08' } })
+  })
+
+  it('keeps budget identity and accepts zero saved amount when editing plans', async () => {
+    const requests: Array<{ url: string; method?: string; data?: unknown }> = []
+    Object.assign(globalThis, { wx: {
+      getStorageSync: () => undefined,
+      request: (option: { url: string; method?: string; data?: unknown; success(response: unknown): void }) => {
+        requests.push({ url: option.url, method: option.method, data: option.data })
+        const data = option.url.endsWith('/books')
+          ? [{ id: 'book-1', name: '我的明账', kind: 'personal', role: 'owner' }]
+          : option.url.endsWith('/budgets')
+            ? option.data
+            : option.data
+        option.success({ statusCode: 200, header: {}, data: { success: true, data } })
+      },
+    } })
+    const gateway = new HttpFinanceGateway('https://api.example.test')
+    await gateway.books.list()
+
+    await gateway.budgets.save({ id: 'budget-food', categoryId: 'category-food', category: '餐饮', limitFen: 200000, period: '2026-08' })
+    await gateway.goals.save({ id: 'goal-emergency', name: '应急金', targetFen: 3000000, savedFen: 0, dueAt: '2027-01-31T23:59:59+08:00' })
+
+    expect(requests[1]).toEqual({ url: 'https://api.example.test/api/v1/books/book-1/budgets', method: 'PUT', data: { id: 'budget-food', categoryId: 'category-food', category: '餐饮', limitFen: 200000, period: '2026-08' } })
+    expect(requests[2]).toEqual({ url: 'https://api.example.test/api/v1/books/book-1/goals', method: 'PUT', data: { id: 'goal-emergency', name: '应急金', targetFen: 3000000, savedFen: 0, dueAt: '2027-01-31T23:59:59+08:00' } })
   })
 
   it('persists account net-worth rules through the dedicated endpoint', async () => {
@@ -224,7 +248,7 @@ describe('HttpFinanceGateway', () => {
     expect(result.ok && result.data.includeInNetWorth).toBe(false)
     expect(requests[1]).toMatchObject({
       url: 'https://api.example.test/api/v1/books/book-1/accounts/account-1/rules',
-      method: 'PATCH',
+      method: 'PUT',
       data: { includeInNetWorth: false },
     })
   })
@@ -251,7 +275,77 @@ describe('HttpFinanceGateway', () => {
     expect(requests[1]).toMatchObject({
       url: 'https://api.example.test/api/v1/books/book-1/recognition/jobs',
       method: 'POST',
-      data: { clipboardText: '微信支付\n午饭 12.80' },
+      data: { clipboardText: '微信支付\n午饭 12.80', source: 'clipboard' },
+    })
+  })
+
+  it('lists recognition jobs with status filters and timestamps', async () => {
+    const requests: Array<{ url: string; method?: string }> = []
+    Object.assign(globalThis, { wx: {
+      getStorageSync: () => undefined,
+      request: (option: { url: string; method?: string; success(response: unknown): void }) => {
+        requests.push({ url: option.url, method: option.method })
+        const data = option.url.endsWith('/books')
+          ? [{ id: 'book-1', name: '我的明账', kind: 'personal', role: 'owner' }]
+          : [{ id: 'job-1', kind: 'recognition', source: 'camera', status: 'needs_review', progress: 100, attempt: 1, createdAt: '2026-08-17T06:00:00Z', updatedAt: '2026-08-17T06:01:00Z' }]
+        option.success({ statusCode: 200, header: {}, data: { success: true, data } })
+      },
+    } })
+    const gateway = new HttpFinanceGateway('https://api.example.test')
+    await gateway.books.list()
+
+    const result = await gateway.recognitionJobs.list({ statuses: ['queued', 'processing', 'needs_review'], limit: 50 })
+
+    expect(result.ok && result.data[0]).toMatchObject({ id: 'job-1', source: 'camera', status: 'needs_review', updatedAt: '2026-08-17T06:01:00Z', message: '识别完成，请确认候选流水' })
+    expect(requests[1]).toEqual({ url: 'https://api.example.test/api/v1/books/book-1/recognition/jobs?statuses=queued%2Cprocessing%2Cneeds_review&limit=50', method: 'GET' })
+  })
+
+  it('reloads an existing recognition job through the durable job endpoint', async () => {
+    const requests: Array<{ url: string; method?: string }> = []
+    Object.assign(globalThis, { wx: {
+      getStorageSync: () => undefined,
+      request: (option: { url: string; method?: string; success(response: unknown): void }) => {
+        requests.push({ url: option.url, method: option.method })
+        const data = option.url.endsWith('/books')
+          ? [{ id: 'book-1', name: '我的明账', kind: 'personal', role: 'owner' }]
+          : { id: 'recognition-1', kind: 'recognition', status: 'needs_review', progress: 100, attempt: 2, drafts: [] }
+        option.success({ statusCode: 200, header: {}, data: { success: true, data } })
+      },
+    } })
+    const gateway = new HttpFinanceGateway('https://api.example.test')
+    await gateway.books.list()
+
+    const result = await gateway.recognitionJobs.get('recognition-1')
+
+    expect(result.ok && result.data.status).toBe('needs_review')
+    expect(requests[1]).toEqual({
+      url: 'https://api.example.test/api/v1/books/book-1/recognition/jobs/recognition-1',
+      method: 'GET',
+    })
+  })
+
+  it('updates recognition drafts with mini program compatible PUT', async () => {
+    const requests: Array<{ url: string; method?: string; data?: unknown }> = []
+    Object.assign(globalThis, { wx: {
+      getStorageSync: () => undefined,
+      request: (option: { url: string; method?: string; data?: unknown; success(response: unknown): void }) => {
+        requests.push({ url: option.url, method: option.method, data: option.data })
+        const data = option.url.endsWith('/books')
+          ? [{ id: 'book-1', name: '我的明账', kind: 'personal', role: 'owner' }]
+          : { id: 'draft-1', kind: 'expense', merchant: '午饭', amountFen: 1280, confidenceBps: 9000, confidence: 0.9, selected: true, version: 2 }
+        option.success({ statusCode: 200, header: {}, data: { success: true, data } })
+      },
+    } })
+    const gateway = new HttpFinanceGateway('https://api.example.test')
+    await gateway.books.list()
+
+    const result = await gateway.transactionDrafts.update('job-1', 'draft-1', { version: 1, categoryPublicId: 'category-1' })
+
+    expect(result.ok && result.data.version).toBe(2)
+    expect(requests[1]).toEqual({
+      url: 'https://api.example.test/api/v1/books/book-1/recognition/jobs/job-1/drafts/draft-1',
+      method: 'PUT',
+      data: { version: 1, categoryPublicId: 'category-1' },
     })
   })
 
@@ -274,11 +368,32 @@ describe('HttpFinanceGateway', () => {
     await gateway.imports.create({ localPath: '/tmp/wechat.csv', fileName: 'wechat.csv', source: 'wechat', sourceCurrency: 'CNY', mapping: { occurredAt: '时间', signedAmount: '金额', income: '', outcome: '', merchant: '对方', description: '', externalId: '', account: '', category: '', currency: '', sourceCurrency: 'CNY', amountUnit: 'yuan', delimiter: ',', direction: '' } })
 
     expect(uploads).toHaveLength(2)
-    expect(uploads[0]).toMatchObject({ filePath: '/tmp/receipt.png', name: 'file' })
+    expect(uploads[0]).toMatchObject({ filePath: '/tmp/receipt.png', name: 'file', formData: { source: 'camera' } })
     expect(uploads[0].url).toContain('/books/book-1/recognition/jobs')
     expect(uploads[1]).toMatchObject({ filePath: '/tmp/wechat.csv', name: 'file' })
     expect(uploads[1].formData).toMatchObject({ source: 'wechat', sourceCurrency: 'CNY' })
     expect(JSON.parse(String((uploads[1].formData as { mapping: string }).mapping))).toMatchObject({ occurredAt: '时间', merchant: '对方' })
+  })
+
+  it('updates account recognition metadata and current balance with mini program compatible PUT', async () => {
+    const requests: Array<{ url: string; method?: string; data?: unknown }> = []
+    Object.assign(globalThis, { wx: {
+      getStorageSync: () => undefined,
+      request: (option: { url: string; method?: string; data?: unknown; success(response: unknown): void }) => {
+        requests.push({ url: option.url, method: option.method, data: option.data })
+        const data = option.url.endsWith('/books')
+          ? [{ id: 'book-1', name: '我的明账', kind: 'personal', role: 'owner' }]
+          : { id: 'account-1', name: '工资卡', type: 'debit', institution: '招商银行', balanceFen: 123400, includeInNetWorth: true, lastFour: '6688', recognitionAliases: ['工资卡'], typeEditable: false }
+        option.success({ statusCode: 200, header: {}, data: { success: true, data } })
+      },
+    } })
+    const gateway = new HttpFinanceGateway('https://api.example.test')
+    await gateway.books.list()
+
+    const result = await gateway.accounts.update('account-1', { balanceFen: 123400, lastFour: '6688', recognitionAliases: ['工资卡'], includeInNetWorth: true })
+
+    expect(result.ok && result.data.lastFour).toBe('6688')
+    expect(requests[1]).toEqual({ url: 'https://api.example.test/api/v1/books/book-1/accounts/account-1', method: 'PUT', data: { balanceFen: 123400, lastFour: '6688', recognitionAliases: ['工资卡'], includeInNetWorth: true } })
   })
 
   it('reloads the durable import job after cancellation', async () => {

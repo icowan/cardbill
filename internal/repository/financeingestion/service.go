@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/icowan/cardbill/internal/repository/types"
@@ -35,20 +36,31 @@ type ObjectInput struct {
 
 type CreateJobInput struct {
 	Kind       types.FinanceIngestionJobKind
+	Source     types.FinanceIngestionJobSource
 	StorageKey string
 	SHA256     string
 }
 
+type JobListFilter struct {
+	Kind     types.FinanceIngestionJobKind
+	Statuses []types.FinanceIngestionJobStatus
+	Limit    int
+}
+
 type DraftInput struct {
-	Merchant         string
-	Note             string
-	AmountFen        int64
-	OccurredAt       *time.Time
-	AccountPublicID  string
-	CategoryPublicID string
-	ConfidenceBPS    int
-	DuplicateOf      *string
-	Selected         bool
+	Kind                       types.FinanceTransactionKind
+	Merchant                   string
+	Note                       string
+	AmountFen                  int64
+	OccurredAt                 *time.Time
+	AccountPublicID            string
+	DestinationAccountPublicID string
+	CategoryPublicID           string
+	SuggestedCategoryName      string
+	StatementPublicID          string
+	ConfidenceBPS              int
+	DuplicateOf                *string
+	Selected                   bool
 }
 
 // Repository is the persistence boundary for upload objects, ingestion jobs, and drafts.
@@ -62,16 +74,20 @@ type Repository interface {
 	CreateJob(ctx context.Context, accountID uint, bookPublicID string, input CreateJobInput) (*types.FinanceIngestionJob, error)
 	GetJob(ctx context.Context, accountID uint, bookPublicID, publicID string) (*types.FinanceIngestionJob, error)
 	ListJobs(ctx context.Context, accountID uint, bookPublicID string, status *types.FinanceIngestionJobStatus) ([]types.FinanceIngestionJob, error)
+	ListJobsByKind(ctx context.Context, accountID uint, bookPublicID string, filter JobListFilter) ([]types.FinanceIngestionJob, error)
 	LeaseJobs(ctx context.Context, workerID string, now, leaseUntil time.Time, limit int) ([]types.FinanceIngestionJob, error)
 	LeaseJobsByKind(ctx context.Context, kind types.FinanceIngestionJobKind, workerID string, now, leaseUntil time.Time, limit int) ([]types.FinanceIngestionJob, error)
 	RenewJobLease(ctx context.Context, accountID uint, bookPublicID, publicID, workerID string, now, leaseUntil time.Time) error
+	ScheduleJobRetry(ctx context.Context, accountID uint, bookPublicID, publicID, workerID string, now, nextAttemptAt time.Time) error
 	UpdateJobProgress(ctx context.Context, accountID uint, bookPublicID, publicID, workerID string, progress int, now time.Time) error
 	MarkJobNeedsReview(ctx context.Context, accountID uint, bookPublicID, publicID, workerID string, now time.Time) error
 	CompleteJob(ctx context.Context, accountID uint, bookPublicID, publicID, workerID string, now time.Time) error
 	FailJob(ctx context.Context, accountID uint, bookPublicID, publicID, workerID, errorCode, errorMessage string, now time.Time) error
+	FailLeasedJob(ctx context.Context, accountID uint, publicID, workerID, errorCode, errorMessage string, now time.Time) error
 	CancelJob(ctx context.Context, accountID uint, bookPublicID, publicID string, now time.Time) error
 
 	CreateDraft(ctx context.Context, accountID uint, bookPublicID, jobPublicID, workerID string, input DraftInput) (*types.FinanceIngestionDraft, error)
+	ReplaceDraftsAndMarkJobNeedsReview(ctx context.Context, accountID uint, bookPublicID, jobPublicID, workerID string, inputs []DraftInput, now time.Time) ([]types.FinanceIngestionDraft, error)
 	GetDraft(ctx context.Context, accountID uint, bookPublicID, publicID string) (*types.FinanceIngestionDraft, error)
 	ListDrafts(ctx context.Context, accountID uint, bookPublicID, jobPublicID string) ([]types.FinanceIngestionDraft, error)
 	UpdateDraft(ctx context.Context, accountID uint, bookPublicID, publicID string, expectedVersion int64, input DraftInput) (*types.FinanceIngestionDraft, error)
@@ -178,6 +194,7 @@ func (r *repository) CreateJob(ctx context.Context, accountID uint, bookPublicID
 		BookID:     bookID,
 		Kind:       input.Kind,
 		Status:     types.FinanceIngestionJobStatusQueued,
+		Source:     input.Source,
 		Progress:   0,
 		StorageKey: input.StorageKey,
 		SHA256:     input.SHA256,
@@ -218,6 +235,40 @@ func (r *repository) ListJobs(ctx context.Context, accountID uint, bookPublicID 
 	return jobs, nil
 }
 
+func (r *repository) ListJobsByKind(ctx context.Context, accountID uint, bookPublicID string, filter JobListFilter) ([]types.FinanceIngestionJob, error) {
+	if !validJobKind(filter.Kind) || filter.Limit < 1 || filter.Limit > 50 {
+		return nil, fmt.Errorf("%w: invalid job list filter", ErrValidation)
+	}
+	statuses := make([]types.FinanceIngestionJobStatus, 0, len(filter.Statuses))
+	seen := make(map[types.FinanceIngestionJobStatus]struct{}, len(filter.Statuses))
+	for _, status := range filter.Statuses {
+		if !validJobStatus(status) {
+			return nil, fmt.Errorf("%w: invalid job status", ErrValidation)
+		}
+		if _, ok := seen[status]; ok {
+			continue
+		}
+		seen[status] = struct{}{}
+		statuses = append(statuses, status)
+	}
+	bookID, err := r.authorizeBook(ctx, accountID, bookPublicID, false)
+	if err != nil {
+		return nil, err
+	}
+	query := r.db.WithContext(ctx).
+		Where("account_id = ? AND book_id = ? AND kind = ?", accountID, bookID, filter.Kind).
+		Order("created_at DESC, id DESC").
+		Limit(filter.Limit)
+	if len(statuses) != 0 {
+		query = query.Where("status IN ?", statuses)
+	}
+	var jobs []types.FinanceIngestionJob
+	if err := query.Find(&jobs).Error; err != nil {
+		return nil, err
+	}
+	return jobs, nil
+}
+
 func (r *repository) LeaseJobs(ctx context.Context, workerID string, now, leaseUntil time.Time, limit int) ([]types.FinanceIngestionJob, error) {
 	return r.leaseJobs(ctx, nil, workerID, now, leaseUntil, limit)
 }
@@ -238,7 +289,7 @@ func (r *repository) leaseJobs(ctx context.Context, kind *types.FinanceIngestion
 	var leased []types.FinanceIngestionJob
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		query := tx.Model(&types.FinanceIngestionJob{}).
-			Where("(status = ? OR (status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?))", types.FinanceIngestionJobStatusQueued, types.FinanceIngestionJobStatusProcessing, now).
+			Where("((status = ? AND (next_attempt_at IS NULL OR next_attempt_at <= ?)) OR (status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?))", types.FinanceIngestionJobStatusQueued, now, types.FinanceIngestionJobStatusProcessing, now).
 			Order("created_at, id").Limit(limit)
 		if kind != nil {
 			query = query.Where("kind = ?", *kind)
@@ -253,7 +304,7 @@ func (r *repository) leaseJobs(ctx context.Context, kind *types.FinanceIngestion
 		leased = make([]types.FinanceIngestionJob, 0, len(candidates))
 		for _, candidate := range candidates {
 			update := tx.Model(&types.FinanceIngestionJob{}).
-				Where("id = ? AND (status = ? OR (status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?))", candidate.ID, types.FinanceIngestionJobStatusQueued, types.FinanceIngestionJobStatusProcessing, now)
+				Where("id = ? AND ((status = ? AND (next_attempt_at IS NULL OR next_attempt_at <= ?)) OR (status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?))", candidate.ID, types.FinanceIngestionJobStatusQueued, now, types.FinanceIngestionJobStatusProcessing, now)
 			if kind != nil {
 				update = update.Where("kind = ?", *kind)
 			}
@@ -262,6 +313,7 @@ func (r *repository) leaseJobs(ctx context.Context, kind *types.FinanceIngestion
 					"status":           types.FinanceIngestionJobStatusProcessing,
 					"lease_owner":      workerID,
 					"lease_expires_at": leaseUntil,
+					"next_attempt_at":  nil,
 					"attempt":          candidate.Attempt + 1,
 					"updated_at":       now,
 				})
@@ -275,6 +327,7 @@ func (r *repository) leaseJobs(ctx context.Context, kind *types.FinanceIngestion
 			candidate.LeaseOwner = workerID
 			expires := leaseUntil
 			candidate.LeaseExpiresAt = &expires
+			candidate.NextAttemptAt = nil
 			candidate.Attempt++
 			candidate.UpdatedAt = now
 			leased = append(leased, candidate)
@@ -297,6 +350,36 @@ func (r *repository) RenewJobLease(ctx context.Context, accountID uint, bookPubl
 	result := r.db.WithContext(ctx).Model(&types.FinanceIngestionJob{}).
 		Where("account_id = ? AND book_id = ? AND public_id = ? AND status = ? AND lease_owner = ? AND lease_expires_at > ?", accountID, bookID, publicID, types.FinanceIngestionJobStatusProcessing, workerID, now).
 		Updates(map[string]any{"lease_expires_at": leaseUntil, "updated_at": now})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrLeaseLost
+	}
+	return nil
+}
+
+func (r *repository) ScheduleJobRetry(ctx context.Context, accountID uint, bookPublicID, publicID, workerID string, now, nextAttemptAt time.Time) error {
+	if strings.TrimSpace(workerID) == "" || !nextAttemptAt.After(now) {
+		return fmt.Errorf("%w: invalid job retry parameters", ErrValidation)
+	}
+	bookID, err := r.authorizeBook(ctx, accountID, bookPublicID, true)
+	if err != nil {
+		return err
+	}
+	now = now.UTC()
+	nextAttemptAt = nextAttemptAt.UTC()
+	result := r.db.WithContext(ctx).Model(&types.FinanceIngestionJob{}).
+		Where("account_id = ? AND book_id = ? AND public_id = ? AND status = ? AND lease_owner = ? AND lease_expires_at > ?", accountID, bookID, publicID, types.FinanceIngestionJobStatusProcessing, workerID, now).
+		Updates(map[string]any{
+			"status":           types.FinanceIngestionJobStatusQueued,
+			"lease_owner":      "",
+			"lease_expires_at": nil,
+			"next_attempt_at":  nextAttemptAt,
+			"error_code":       "",
+			"error_message":    "",
+			"updated_at":       now,
+		})
 	if result.Error != nil {
 		return result.Error
 	}
@@ -348,6 +431,7 @@ func (r *repository) CompleteJob(ctx context.Context, accountID uint, bookPublic
 				"progress":         100,
 				"lease_owner":      "",
 				"lease_expires_at": nil,
+				"next_attempt_at":  nil,
 				"error_code":       "",
 				"error_message":    "",
 				"updated_at":       now,
@@ -361,6 +445,7 @@ func (r *repository) CompleteJob(ctx context.Context, accountID uint, bookPublic
 			"progress":         100,
 			"lease_owner":      "",
 			"lease_expires_at": nil,
+			"next_attempt_at":  nil,
 			"error_code":       "",
 			"error_message":    "",
 			"updated_at":       now,
@@ -373,6 +458,31 @@ func (r *repository) FailJob(ctx context.Context, accountID uint, bookPublicID, 
 		return fmt.Errorf("%w: invalid job error", ErrValidation)
 	}
 	return r.finishLeasedJob(ctx, accountID, bookPublicID, publicID, workerID, types.FinanceIngestionJobStatusFailed, errorCode, errorMessage, now)
+}
+
+func (r *repository) FailLeasedJob(ctx context.Context, accountID uint, publicID, workerID, errorCode, errorMessage string, now time.Time) error {
+	if accountID == 0 || strings.TrimSpace(publicID) == "" || strings.TrimSpace(workerID) == "" || strings.TrimSpace(errorCode) == "" || len(errorCode) > 64 || len(errorMessage) > 512 {
+		return fmt.Errorf("%w: invalid leased job failure", ErrValidation)
+	}
+	result := r.db.WithContext(ctx).Model(&types.FinanceIngestionJob{}).
+		Where("account_id = ? AND public_id = ? AND status = ? AND lease_owner = ?", accountID, publicID, types.FinanceIngestionJobStatusProcessing, workerID).
+		Updates(map[string]any{
+			"status":           types.FinanceIngestionJobStatusFailed,
+			"progress":         100,
+			"lease_owner":      "",
+			"lease_expires_at": nil,
+			"next_attempt_at":  nil,
+			"error_code":       errorCode,
+			"error_message":    errorMessage,
+			"updated_at":       now.UTC(),
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrLeaseLost
+	}
+	return nil
 }
 
 func (r *repository) CancelJob(ctx context.Context, accountID uint, bookPublicID, publicID string, now time.Time) error {
@@ -392,6 +502,7 @@ func (r *repository) CancelJob(ctx context.Context, accountID uint, bookPublicID
 				"status":           types.FinanceIngestionJobStatusCancelled,
 				"lease_owner":      "",
 				"lease_expires_at": nil,
+				"next_attempt_at":  nil,
 				"updated_at":       now,
 			}).Error
 		default:
@@ -422,6 +533,7 @@ func (r *repository) finishLeasedJob(ctx context.Context, accountID uint, bookPu
 			"progress":         100,
 			"lease_owner":      "",
 			"lease_expires_at": nil,
+			"next_attempt_at":  nil,
 			"error_code":       errorCode,
 			"error_message":    errorMessage,
 			"updated_at":       now,
@@ -454,30 +566,70 @@ func (r *repository) CreateDraft(ctx context.Context, accountID uint, bookPublic
 		if err := r.validateDraftReferences(ctx, tx, bookID, input); err != nil {
 			return err
 		}
-		draft = &types.FinanceIngestionDraft{
-			PublicID:         newPublicID(),
-			JobID:            job.ID,
-			AccountID:        accountID,
-			BookID:           bookID,
-			Merchant:         input.Merchant,
-			Note:             input.Note,
-			AmountFen:        input.AmountFen,
-			OccurredAt:       utcTimePtr(input.OccurredAt),
-			AccountPublicID:  input.AccountPublicID,
-			CategoryPublicID: input.CategoryPublicID,
-			ConfidenceBPS:    input.ConfidenceBPS,
-			DuplicateOf:      copyStringPtr(input.DuplicateOf),
-			Selected:         input.Selected,
-			Version:          1,
-			CreatedAt:        now,
-			UpdatedAt:        now,
-		}
+		created := newDraft(job.ID, accountID, bookID, input, now)
+		draft = &created
 		return tx.Create(draft).Error
 	})
 	if err != nil {
 		return nil, err
 	}
 	return draft, nil
+}
+
+func (r *repository) ReplaceDraftsAndMarkJobNeedsReview(ctx context.Context, accountID uint, bookPublicID, jobPublicID, workerID string, inputs []DraftInput, now time.Time) ([]types.FinanceIngestionDraft, error) {
+	if strings.TrimSpace(workerID) == "" || len(inputs) == 0 {
+		return nil, fmt.Errorf("%w: worker ID and at least one draft are required", ErrValidation)
+	}
+	for _, input := range inputs {
+		if err := validateDraftInput(input); err != nil {
+			return nil, err
+		}
+	}
+	bookID, err := r.authorizeBook(ctx, accountID, bookPublicID, true)
+	if err != nil {
+		return nil, err
+	}
+	now = now.UTC()
+	drafts := make([]types.FinanceIngestionDraft, 0, len(inputs))
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		job, err := r.getJobForUpdate(ctx, tx, accountID, bookID, jobPublicID)
+		if err != nil {
+			return err
+		}
+		if job.Status != types.FinanceIngestionJobStatusProcessing || job.LeaseOwner != workerID || job.LeaseExpiresAt == nil || !job.LeaseExpiresAt.After(now) {
+			return ErrLeaseLost
+		}
+		for _, input := range inputs {
+			if err := r.validateDraftReferences(ctx, tx, bookID, input); err != nil {
+				return err
+			}
+		}
+		if err := tx.WithContext(ctx).
+			Where("account_id = ? AND book_id = ? AND job_id = ?", accountID, bookID, job.ID).
+			Delete(&types.FinanceIngestionDraft{}).Error; err != nil {
+			return err
+		}
+		for _, input := range inputs {
+			drafts = append(drafts, newDraft(job.ID, accountID, bookID, input, now))
+		}
+		if err := tx.WithContext(ctx).Create(&drafts).Error; err != nil {
+			return err
+		}
+		return tx.WithContext(ctx).Model(job).Updates(map[string]any{
+			"status":           types.FinanceIngestionJobStatusNeedsReview,
+			"progress":         100,
+			"lease_owner":      "",
+			"lease_expires_at": nil,
+			"next_attempt_at":  nil,
+			"error_code":       "",
+			"error_message":    "",
+			"updated_at":       now,
+		}).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return drafts, nil
 }
 
 func (r *repository) GetDraft(ctx context.Context, accountID uint, bookPublicID, publicID string) (*types.FinanceIngestionDraft, error) {
@@ -536,17 +688,21 @@ func (r *repository) UpdateDraft(ctx context.Context, accountID uint, bookPublic
 	result := r.db.WithContext(ctx).Model(&types.FinanceIngestionDraft{}).
 		Where("id = ? AND account_id = ? AND book_id = ? AND version = ?", draft.ID, accountID, bookID, expectedVersion).
 		Updates(map[string]any{
-			"merchant":           input.Merchant,
-			"note":               input.Note,
-			"amount_fen":         input.AmountFen,
-			"occurred_at":        utcTimePtr(input.OccurredAt),
-			"account_public_id":  input.AccountPublicID,
-			"category_public_id": input.CategoryPublicID,
-			"confidence_bps":     input.ConfidenceBPS,
-			"duplicate_of":       copyStringPtr(input.DuplicateOf),
-			"selected":           input.Selected,
-			"version":            expectedVersion + 1,
-			"updated_at":         now,
+			"kind":                          input.Kind,
+			"merchant":                      input.Merchant,
+			"note":                          input.Note,
+			"amount_fen":                    input.AmountFen,
+			"occurred_at":                   utcTimePtr(input.OccurredAt),
+			"account_public_id":             input.AccountPublicID,
+			"destination_account_public_id": input.DestinationAccountPublicID,
+			"category_public_id":            input.CategoryPublicID,
+			"suggested_category_name":       input.SuggestedCategoryName,
+			"statement_public_id":           input.StatementPublicID,
+			"confidence_bps":                input.ConfidenceBPS,
+			"duplicate_of":                  copyStringPtr(input.DuplicateOf),
+			"selected":                      input.Selected,
+			"version":                       expectedVersion + 1,
+			"updated_at":                    now,
 		})
 	if result.Error != nil {
 		return nil, result.Error
@@ -638,10 +794,26 @@ func (r *repository) validateDraftReferences(ctx context.Context, db *gorm.DB, b
 			return err
 		}
 	}
+	if input.DestinationAccountPublicID != "" {
+		var account struct{ ID uint }
+		if err := db.WithContext(ctx).Table("finance_accounts").Select("id").Where("book_id = ? AND public_id = ?", bookID, input.DestinationAccountPublicID).First(&account).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: destination account public ID is not in this book", ErrValidation)
+		} else if err != nil {
+			return err
+		}
+	}
 	if input.CategoryPublicID != "" {
 		var category struct{ ID uint }
 		if err := db.WithContext(ctx).Table("finance_categories").Select("id").Where("book_id = ? AND public_id = ?", bookID, input.CategoryPublicID).First(&category).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 			return fmt.Errorf("%w: category public ID is not in this book", ErrValidation)
+		} else if err != nil {
+			return err
+		}
+	}
+	if input.StatementPublicID != "" {
+		var statement struct{ ID uint }
+		if err := db.WithContext(ctx).Table("finance_credit_card_statements").Select("id").Where("book_id = ? AND public_id = ?", bookID, input.StatementPublicID).First(&statement).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: statement public ID is not in this book", ErrValidation)
 		} else if err != nil {
 			return err
 		}
@@ -666,6 +838,12 @@ func validateJobInput(input CreateJobInput) error {
 	if !validJobKind(input.Kind) {
 		return fmt.Errorf("%w: invalid job kind", ErrValidation)
 	}
+	if input.Source != "" && !validRecognitionSource(input.Source) {
+		return fmt.Errorf("%w: invalid recognition source", ErrValidation)
+	}
+	if input.Kind == types.FinanceIngestionJobKindImport && input.Source != "" {
+		return fmt.Errorf("%w: import jobs cannot have a recognition source", ErrValidation)
+	}
 	if input.StorageKey != "" && !validStorageKey(input.StorageKey) {
 		return fmt.Errorf("%w: invalid job storage key", ErrValidation)
 	}
@@ -679,10 +857,13 @@ func validateJobInput(input CreateJobInput) error {
 }
 
 func validateDraftInput(input DraftInput) error {
-	if len(input.Merchant) > 128 || len(input.Note) > 512 || input.AmountFen < 0 || input.ConfidenceBPS < 0 || input.ConfidenceBPS > 10000 {
+	if !validTransactionKind(input.Kind) || utf8.RuneCountInString(input.Merchant) > 128 || utf8.RuneCountInString(input.Note) > 512 || utf8.RuneCountInString(input.SuggestedCategoryName) > 64 || input.AmountFen < 0 || input.ConfidenceBPS < 0 || input.ConfidenceBPS > 10000 {
 		return fmt.Errorf("%w: invalid draft fields", ErrValidation)
 	}
-	if input.AccountPublicID != "" && len(input.AccountPublicID) > 36 || input.CategoryPublicID != "" && len(input.CategoryPublicID) > 36 {
+	if input.SuggestedCategoryName != "" && input.Kind != types.FinanceTransactionKindExpense && input.Kind != types.FinanceTransactionKindRefund {
+		return fmt.Errorf("%w: only expense or refund drafts can suggest a category", ErrValidation)
+	}
+	if input.AccountPublicID != "" && len(input.AccountPublicID) > 36 || input.DestinationAccountPublicID != "" && len(input.DestinationAccountPublicID) > 36 || input.CategoryPublicID != "" && len(input.CategoryPublicID) > 36 || input.StatementPublicID != "" && len(input.StatementPublicID) > 36 {
 		return fmt.Errorf("%w: invalid draft public ID", ErrValidation)
 	}
 	if input.DuplicateOf != nil && len(*input.DuplicateOf) > 36 {
@@ -691,8 +872,21 @@ func validateDraftInput(input DraftInput) error {
 	return nil
 }
 
+func validTransactionKind(kind types.FinanceTransactionKind) bool {
+	switch kind {
+	case types.FinanceTransactionKindExpense, types.FinanceTransactionKindIncome, types.FinanceTransactionKindTransfer, types.FinanceTransactionKindRepayment, types.FinanceTransactionKindRefund:
+		return true
+	default:
+		return false
+	}
+}
+
 func validJobKind(kind types.FinanceIngestionJobKind) bool {
 	return kind == types.FinanceIngestionJobKindRecognition || kind == types.FinanceIngestionJobKindImport
+}
+
+func validRecognitionSource(source types.FinanceIngestionJobSource) bool {
+	return source == types.FinanceIngestionJobSourceScreenshot || source == types.FinanceIngestionJobSourceCamera || source == types.FinanceIngestionJobSourceClipboard
 }
 
 func validJobStatus(status types.FinanceIngestionJobStatus) bool {
@@ -734,6 +928,31 @@ func copyStringPtr(value *string) *string {
 	}
 	result := *value
 	return &result
+}
+
+func newDraft(jobID, accountID, bookID uint, input DraftInput, now time.Time) types.FinanceIngestionDraft {
+	return types.FinanceIngestionDraft{
+		PublicID:                   newPublicID(),
+		JobID:                      jobID,
+		AccountID:                  accountID,
+		BookID:                     bookID,
+		Kind:                       input.Kind,
+		Merchant:                   input.Merchant,
+		Note:                       input.Note,
+		AmountFen:                  input.AmountFen,
+		OccurredAt:                 utcTimePtr(input.OccurredAt),
+		AccountPublicID:            input.AccountPublicID,
+		DestinationAccountPublicID: input.DestinationAccountPublicID,
+		CategoryPublicID:           input.CategoryPublicID,
+		SuggestedCategoryName:      input.SuggestedCategoryName,
+		StatementPublicID:          input.StatementPublicID,
+		ConfidenceBPS:              input.ConfidenceBPS,
+		DuplicateOf:                copyStringPtr(input.DuplicateOf),
+		Selected:                   input.Selected,
+		Version:                    1,
+		CreatedAt:                  now,
+		UpdatedAt:                  now,
+	}
 }
 
 func newPublicID() string {

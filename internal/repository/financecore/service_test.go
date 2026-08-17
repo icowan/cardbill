@@ -14,6 +14,7 @@ import (
 	"github.com/icowan/cardbill/internal/mingzhang/model"
 	"github.com/icowan/cardbill/internal/platform/config"
 	"github.com/icowan/cardbill/internal/platform/database"
+	"github.com/icowan/cardbill/internal/repository/types"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
@@ -284,6 +285,153 @@ func TestAccountNetWorthRuleIsPersistedAndWriteScoped(t *testing.T) {
 	require.ErrorContains(t, err, "账户不存在")
 }
 
+func TestUpdateAccountDetailsCalibratesBalanceAndLocksTypeWithDependencies(t *testing.T) {
+	repo := testRepository(t)
+	ctx := context.Background()
+	owner, book, cash, credit, category := seedLedger(t, repo)
+	db := repo.(*repository).db
+
+	newType := "loan"
+	updatedCredit, err := repo.UpdateAccountDetails(ctx, owner, book, credit.ID, AccountPatchInput{Type: &newType})
+	require.NoError(t, err)
+	require.Equal(t, "loan", updatedCredit.Type)
+	require.True(t, updatedCredit.TypeEditable)
+
+	statementAccount, err := repo.CreateAccount(ctx, owner, book, AccountInput{Name: "账单锁定账户", Type: "credit"})
+	require.NoError(t, err)
+	_, err = repo.SaveStatement(ctx, owner, book, StatementInput{AccountID: statementAccount.ID, Period: "2026-08", DueAt: time.Now().UTC().AddDate(0, 0, 10), TotalFen: 1000})
+	require.NoError(t, err)
+	lockedType := "debit"
+	_, err = repo.UpdateAccountDetails(ctx, owner, book, statementAccount.ID, AccountPatchInput{Type: &lockedType})
+	require.ErrorContains(t, err, "不能更改类型")
+
+	bookRow, err := repo.GetAuthorizedBook(ctx, owner, book)
+	require.NoError(t, err)
+	ruleAccount, err := repo.CreateAccount(ctx, owner, book, AccountInput{Name: "周期规则锁定账户", Type: "debit"})
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	require.NoError(t, db.Create(&types.FinanceRecurringRule{PublicID: newPublicID(), BookID: bookRow.ID, Kind: "expense", Frequency: "daily", IntervalCount: 1, LocalTime: "09:00:00", Timezone: bookRow.Timezone, Merchant: "周期账", AmountFen: 1, AccountID: ruleAccount.InternalID, CategoryID: category.ID, StartDate: now, Enabled: true, CreatedBy: owner, CreatedAt: now, UpdatedAt: now}).Error)
+	ruleLockedType := "cash"
+	_, err = repo.UpdateAccountDetails(ctx, owner, book, ruleAccount.ID, AccountPatchInput{Type: &ruleLockedType})
+	require.ErrorContains(t, err, "不能更改类型")
+
+	created, err := repo.CreateTransaction(ctx, owner, book, "account-detail-transaction", "account-detail-body", TransactionInput{Merchant: "午餐", Kind: "expense", AmountFen: 1000, SourceAccountID: cash.ID, CategoryID: category.PublicID, OccurredAt: time.Now().UTC()})
+	require.NoError(t, err)
+	require.NotEmpty(t, created.ID)
+	var transactionCountBefore int64
+	require.NoError(t, db.Model(&model.FinanceTransaction{}).Count(&transactionCountBefore).Error)
+
+	name := "日常工资卡"
+	institution := "招商银行"
+	lastFour := "1234"
+	aliases := []string{"招行工资卡", " 微信支付 "}
+	targetBalance := int64(120000)
+	include := false
+	updated, err := repo.UpdateAccountDetails(ctx, owner, book, cash.ID, AccountPatchInput{Name: &name, Institution: &institution, LastFour: &lastFour, RecognitionAliases: &aliases, BalanceFen: &targetBalance, IncludeInNetWorth: &include})
+	require.NoError(t, err)
+	require.Equal(t, name, updated.Name)
+	require.Equal(t, institution, updated.Institution)
+	require.Equal(t, lastFour, updated.LastFour)
+	require.Equal(t, []string{"招行工资卡", "微信支付"}, updated.RecognitionAliases)
+	require.Equal(t, targetBalance, updated.BalanceFen)
+	require.False(t, updated.IncludeInNetWorth)
+	require.False(t, updated.TypeEditable)
+	var transactionCountAfter int64
+	require.NoError(t, db.Model(&model.FinanceTransaction{}).Count(&transactionCountAfter).Error)
+	require.Equal(t, transactionCountBefore, transactionCountAfter, "余额校准不应创建交易")
+
+	forbiddenType := "credit"
+	rolledBackName := "不应保存"
+	_, err = repo.UpdateAccountDetails(ctx, owner, book, cash.ID, AccountPatchInput{Name: &rolledBackName, Type: &forbiddenType})
+	require.ErrorContains(t, err, "不能更改类型")
+	accounts, err := repo.ListAccounts(ctx, owner, book)
+	require.NoError(t, err)
+	for _, listed := range accounts {
+		if listed.ID == cash.ID {
+			require.Equal(t, name, listed.Name, "类型冲突时同一补丁必须整体回滚")
+		}
+	}
+
+	badAlias := []string{"银行卡 6225 8888 8888 8888"}
+	_, err = repo.UpdateAccountDetails(ctx, owner, book, cash.ID, AccountPatchInput{RecognitionAliases: &badAlias})
+	require.ErrorContains(t, err, "别名无效")
+
+	viewer, err := repo.FindOrCreateDevUser(ctx, "account-detail-viewer", "Viewer")
+	require.NoError(t, err)
+	bookRow, err = repo.GetAuthorizedBook(ctx, owner, book)
+	require.NoError(t, err)
+	now = time.Now().UTC()
+	require.NoError(t, db.Create(&model.FinanceBookMember{PublicID: newPublicID(), BookID: bookRow.ID, AccountID: viewer.ID, Role: "viewer", CreatedAt: now, UpdatedAt: now}).Error)
+	_, err = repo.UpdateAccountDetails(ctx, viewer.ID, book, cash.ID, AccountPatchInput{Name: &name})
+	require.ErrorContains(t, err, "无权")
+}
+
+func TestBudgetUpdateByPublicIDPreservesCategoryAndPeriod(t *testing.T) {
+	repo := testRepository(t)
+	ctx := context.Background()
+	accountID, bookID, _, _, _ := seedLedger(t, repo)
+	first, err := repo.CreateCategory(ctx, accountID, bookID, CategoryInput{Name: "餐饮预算", Kind: "expense"})
+	require.NoError(t, err)
+	second, err := repo.CreateCategory(ctx, accountID, bookID, CategoryInput{Name: "交通预算", Kind: "expense"})
+	require.NoError(t, err)
+	created, err := repo.SaveBudget(ctx, accountID, bookID, BudgetInput{CategoryID: first.PublicID, LimitFen: 50000, Period: "2026-08"})
+	require.NoError(t, err)
+
+	updated, err := repo.SaveBudget(ctx, accountID, bookID, BudgetInput{ID: created.ID, CategoryID: first.PublicID, LimitFen: 65000, Period: "2026-08"})
+	require.NoError(t, err)
+	require.Equal(t, created.ID, updated.ID)
+	require.Equal(t, first.PublicID, updated.CategoryID)
+	require.Equal(t, "2026-08", updated.Period)
+	require.Equal(t, int64(65000), updated.LimitFen)
+
+	_, err = repo.SaveBudget(ctx, accountID, bookID, BudgetInput{ID: created.ID, CategoryID: second.PublicID, LimitFen: 70000, Period: "2026-08"})
+	require.ErrorContains(t, err, "分类不可修改")
+	_, err = repo.SaveBudget(ctx, accountID, bookID, BudgetInput{ID: created.ID, CategoryID: first.PublicID, LimitFen: 70000, Period: "2026-09"})
+	require.ErrorContains(t, err, "月份不可修改")
+	_, err = repo.SaveBudget(ctx, accountID, bookID, BudgetInput{ID: "missing-budget", LimitFen: 1})
+	require.ErrorContains(t, err, "预算不存在")
+	_, err = repo.SaveBudget(ctx, accountID, bookID, BudgetInput{CategoryID: first.PublicID, LimitFen: 1, Period: "2026-13"})
+	require.ErrorContains(t, err, "周期无效")
+
+	viewer, err := repo.FindOrCreateDevUser(ctx, "budget-update-viewer", "Viewer")
+	require.NoError(t, err)
+	bookRow, err := repo.GetAuthorizedBook(ctx, accountID, bookID)
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	require.NoError(t, repo.(*repository).db.Create(&model.FinanceBookMember{PublicID: newPublicID(), BookID: bookRow.ID, AccountID: viewer.ID, Role: "viewer", CreatedAt: now, UpdatedAt: now}).Error)
+	_, err = repo.SaveBudget(ctx, viewer.ID, bookID, BudgetInput{ID: created.ID, LimitFen: 1})
+	require.ErrorContains(t, err, "无权")
+
+	rows, err := repo.ListBudgets(ctx, accountID, bookID)
+	require.NoError(t, err)
+	for _, row := range rows {
+		if row.ID == created.ID {
+			require.Equal(t, int64(65000), row.LimitFen)
+			require.Equal(t, first.PublicID, row.CategoryID)
+			require.Equal(t, "2026-08", row.Period)
+		}
+	}
+}
+
+func TestSavingsGoalUpdatePersistsExplicitZeroAndReportsNotFound(t *testing.T) {
+	repo := testRepository(t)
+	ctx := context.Background()
+	accountID, bookID, _, _, _ := seedLedger(t, repo)
+	due := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	created, err := repo.SaveGoal(ctx, accountID, bookID, GoalInput{Name: "旅行", TargetFen: 100000, SavedFen: 25000, DueAt: due})
+	require.NoError(t, err)
+
+	updated, err := repo.SaveGoal(ctx, accountID, bookID, GoalInput{ID: created.PublicID, Name: "旅行基金", TargetFen: 120000, SavedFen: 0, DueAt: due.AddDate(0, 1, 0)})
+	require.NoError(t, err)
+	require.Equal(t, "旅行基金", updated.Name)
+	require.Equal(t, int64(120000), updated.TargetFen)
+	require.Zero(t, updated.SavedFen)
+	require.Equal(t, due.AddDate(0, 1, 0), updated.DueAt)
+
+	_, err = repo.SaveGoal(ctx, accountID, bookID, GoalInput{ID: "missing-goal", Name: "不存在", TargetFen: 1, SavedFen: 0, DueAt: due})
+	require.ErrorContains(t, err, "储蓄目标不存在")
+}
+
 func TestCrossBookAuthorization(t *testing.T) {
 	repo := testRepository(t)
 	ctx := context.Background()
@@ -434,6 +582,27 @@ func TestOnboardingIsTransactionalAndIdempotent(t *testing.T) {
 	require.True(t, preference.WeeklyReportReminder)
 }
 
+func TestOnboardingPersistsSubscriptionAwaitingAuthorization(t *testing.T) {
+	repo := testRepository(t)
+	ctx := context.Background()
+	consentedAt := time.Now().UTC()
+	user, err := repo.FindOrCreateWechatUser(ctx, "openid-onboarding-awaiting-authorization", "新用户", "2026-08-04", "ciphertext", "v1", &consentedAt)
+	require.NoError(t, err)
+	input := OnboardingInput{
+		PrimaryGoal:       "control_spending",
+		BookName:          "个人账本",
+		BookKind:          "personal",
+		SubscriptionModes: map[string]string{"weekly_report": "one_time"},
+	}
+
+	_, err = repo.CompleteOnboarding(ctx, user.ID, "onboarding-awaiting-authorization", "body-hash", "2026-08-04", input)
+	require.NoError(t, err)
+	var subscription model.FinanceNotificationSubscription
+	require.NoError(t, repo.(*repository).db.Where("account_id=? AND template_code=?", user.ID, "weekly_report").First(&subscription).Error)
+	require.Equal(t, "requires_authorization", subscription.State)
+	require.True(t, subscription.RequiresAuthorization)
+}
+
 func TestInvitationAcceptanceAddsMember(t *testing.T) {
 	repo := testRepository(t)
 	ctx := context.Background()
@@ -515,7 +684,7 @@ func TestJournalBalanceBuilder(t *testing.T) {
 	src := model.FinanceAccount{ID: 1}
 	dst := &model.FinanceAccount{ID: 2}
 	category := &model.FinanceCategory{ID: 3}
-	cases := []TransactionInput{{Kind: "expense", AmountFen: 1}, {Kind: "income", AmountFen: 2}, {Kind: "transfer", AmountFen: 3}, {Kind: "repayment", AmountFen: 4}}
+	cases := []TransactionInput{{Kind: "expense", AmountFen: 1}, {Kind: "income", AmountFen: 2}, {Kind: "transfer", AmountFen: 3}, {Kind: "repayment", AmountFen: 4}, {Kind: "refund", AmountFen: 5}}
 	for _, input := range cases {
 		lines, err := buildLines(1, src, dst, category, input)
 		require.NoError(t, err)
@@ -525,6 +694,40 @@ func TestJournalBalanceBuilder(t *testing.T) {
 		{EntryID: 1, AccountID: ptrUint(1), Side: "debit", AmountFen: 2},
 		{EntryID: 1, CategoryID: ptrUint(3), Side: "credit", AmountFen: 1},
 	}))
+}
+
+func TestRefundRestoresAccountAndOffsetsBudgetAndReport(t *testing.T) {
+	repo := testRepository(t)
+	ctx := context.Background()
+	accountID, bookID, cash, _, category := seedLedger(t, repo)
+	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
+	_, err := repo.SaveBudget(ctx, accountID, bookID, BudgetInput{CategoryID: category.PublicID, Period: "2026-08", LimitFen: 10000})
+	require.NoError(t, err)
+	_, err = repo.CreateTransaction(ctx, accountID, bookID, "refund-expense", "refund-expense-body", TransactionInput{Merchant: "原消费", Kind: "expense", AmountFen: 5000, SourceAccountID: cash.ID, CategoryID: category.PublicID, OccurredAt: now})
+	require.NoError(t, err)
+	refund, err := repo.CreateTransaction(ctx, accountID, bookID, "refund-return", "refund-return-body", TransactionInput{Merchant: "商户退款", Kind: "refund", AmountFen: 2000, SourceAccountID: cash.ID, CategoryID: category.PublicID, OccurredAt: now.Add(time.Minute)})
+	require.NoError(t, err)
+	require.Equal(t, "refund", refund.Kind)
+
+	accounts, err := repo.ListAccounts(ctx, accountID, bookID)
+	require.NoError(t, err)
+	balances := make(map[string]int64, len(accounts))
+	for _, account := range accounts {
+		balances[account.ID] = account.BalanceFen
+	}
+	require.Equal(t, int64(97000), balances[cash.ID])
+
+	budgets, err := repo.ListBudgets(ctx, accountID, bookID)
+	require.NoError(t, err)
+	require.Len(t, budgets, 1)
+	require.Equal(t, int64(3000), budgets[0].SpentFen)
+
+	report, err := repo.Report(ctx, accountID, bookID, now.Add(-time.Hour), now.Add(time.Hour))
+	require.NoError(t, err)
+	require.Equal(t, int64(3000), report.SpentFen)
+	require.Zero(t, report.IncomeFen)
+	require.Len(t, report.Categories, 1)
+	require.Equal(t, int64(3000), report.Categories[0].AmountFen)
 }
 
 func ptrUint(value uint) *uint { return &value }
@@ -575,6 +778,112 @@ func TestRepaymentMovesBalanceWithoutCreatingExpense(t *testing.T) {
 	report, err := repo.Report(ctx, id, book, now.Add(-time.Hour), now.Add(time.Hour))
 	require.NoError(t, err)
 	require.Equal(t, int64(5000), report.SpentFen)
+}
+
+func TestRecognitionRepaymentUsesSelectedSourceAndIsIdempotent(t *testing.T) {
+	repo := testRepository(t)
+	ctx := context.Background()
+	accountID, bookID, cash, credit, _ := seedLedger(t, repo)
+	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
+	statement, err := repo.SaveStatement(ctx, accountID, bookID, StatementInput{AccountID: credit.ID, Period: "2026-08", DueAt: now.AddDate(0, 0, 10), TotalFen: 699061})
+	require.NoError(t, err)
+	input := RecognitionRepaymentInput{
+		StatementPublicID:    statement.PublicID,
+		SourceAccountID:      cash.ID,
+		DestinationAccountID: credit.ID,
+		IdempotencyKey:       "recognition-job:draft",
+		BodyHash:             strings.Repeat("b", 64),
+		Merchant:             "信用卡还款",
+		Note:                 "账单已还清通知",
+		AmountFen:            699061,
+		OccurredAt:           now,
+	}
+	require.NoError(t, repo.ValidateRecognitionTransactions(ctx, accountID, bookID, []RecognitionTransactionInput{{TransactionInput: TransactionInput{Merchant: input.Merchant, Note: input.Note, Kind: "repayment", AmountFen: input.AmountFen, SourceAccountID: input.SourceAccountID, DestinationAccountID: input.DestinationAccountID, OccurredAt: input.OccurredAt}, StatementPublicID: input.StatementPublicID, IdempotencyKey: input.IdempotencyKey, BodyHash: input.BodyHash}}, false))
+	created, err := repo.RecordRecognitionRepayment(ctx, accountID, bookID, input)
+	require.NoError(t, err)
+	replayed, err := repo.RecordRecognitionRepayment(ctx, accountID, bookID, input)
+	require.NoError(t, err)
+	validation := RecognitionTransactionInput{TransactionInput: TransactionInput{Merchant: input.Merchant, Note: input.Note, Kind: "repayment", AmountFen: input.AmountFen, SourceAccountID: input.SourceAccountID, DestinationAccountID: input.DestinationAccountID, OccurredAt: input.OccurredAt}, StatementPublicID: input.StatementPublicID, IdempotencyKey: input.IdempotencyKey, BodyHash: input.BodyHash}
+	require.NoError(t, repo.ValidateRecognitionTransactions(ctx, accountID, bookID, []RecognitionTransactionInput{validation}, true))
+	validation.BodyHash = strings.Repeat("f", 64)
+	require.ErrorContains(t, repo.ValidateRecognitionTransactions(ctx, accountID, bookID, []RecognitionTransactionInput{validation}, true), "不同请求")
+	require.Equal(t, created.ID, replayed.ID)
+	require.Equal(t, "repayment", created.Kind)
+	require.Equal(t, cash.ID, created.SourceAccountID)
+	require.Equal(t, credit.ID, created.DestinationAccountID)
+
+	statements, err := repo.ListStatements(ctx, accountID, bookID)
+	require.NoError(t, err)
+	require.Len(t, statements, 1)
+	require.Equal(t, int64(699061), statements[0].PaidFen)
+	require.Equal(t, "paid", statements[0].Status)
+
+	db := repo.(*repository).db
+	var repaymentCount int64
+	require.NoError(t, db.Model(&model.FinanceStatementRepayment{}).Where("statement_id = ?", statement.ID).Count(&repaymentCount).Error)
+	require.Equal(t, int64(1), repaymentCount)
+	var transactionCount int64
+	require.NoError(t, db.Model(&model.FinanceTransaction{}).Where("kind = 'repayment'").Count(&transactionCount).Error)
+	require.Equal(t, int64(1), transactionCount)
+
+	accounts, err := repo.ListAccounts(ctx, accountID, bookID)
+	require.NoError(t, err)
+	balances := make(map[string]int64, len(accounts))
+	for _, account := range accounts {
+		balances[account.ID] = account.BalanceFen
+	}
+	require.Equal(t, int64(100000-699061), balances[cash.ID])
+	require.Equal(t, int64(699061), balances[credit.ID])
+}
+
+func TestRecognitionRepaymentRejectsMismatchedStatementAndOverpayment(t *testing.T) {
+	repo := testRepository(t)
+	ctx := context.Background()
+	accountID, bookID, cash, credit, _ := seedLedger(t, repo)
+	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
+	otherCredit, err := repo.CreateAccount(ctx, accountID, bookID, AccountInput{Name: "另一张信用卡", Type: "credit"})
+	require.NoError(t, err)
+	statement, err := repo.SaveStatement(ctx, accountID, bookID, StatementInput{AccountID: credit.ID, Period: "2026-08", DueAt: now.AddDate(0, 0, 10), TotalFen: 5000})
+	require.NoError(t, err)
+	base := RecognitionRepaymentInput{StatementPublicID: statement.PublicID, SourceAccountID: cash.ID, DestinationAccountID: otherCredit.ID, IdempotencyKey: "mismatch", BodyHash: strings.Repeat("c", 64), Merchant: "还款", AmountFen: 1000, OccurredAt: now}
+	_, err = repo.RecordRecognitionRepayment(ctx, accountID, bookID, base)
+	require.ErrorContains(t, err, "账单与目标信用卡不匹配")
+
+	base.DestinationAccountID = credit.ID
+	base.IdempotencyKey = "overpayment"
+	base.AmountFen = 5001
+	_, err = repo.RecordRecognitionRepayment(ctx, accountID, bookID, base)
+	require.ErrorContains(t, err, "超过未还金额")
+
+	base.IdempotencyKey = "same-account"
+	base.SourceAccountID = credit.ID
+	base.AmountFen = 1000
+	_, err = repo.RecordRecognitionRepayment(ctx, accountID, bookID, base)
+	require.ErrorContains(t, err, "不能相同")
+}
+
+func TestRecognitionBatchValidationAggregatesRepaymentsBeforeWriting(t *testing.T) {
+	repo := testRepository(t)
+	ctx := context.Background()
+	accountID, bookID, cash, credit, _ := seedLedger(t, repo)
+	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
+	statement, err := repo.SaveStatement(ctx, accountID, bookID, StatementInput{AccountID: credit.ID, Period: "2026-08", DueAt: now.AddDate(0, 0, 10), TotalFen: 5000})
+	require.NoError(t, err)
+	input := RecognitionTransactionInput{TransactionInput: TransactionInput{Merchant: "信用卡还款", Kind: "repayment", AmountFen: 3000, SourceAccountID: cash.ID, DestinationAccountID: credit.ID, OccurredAt: now}, StatementPublicID: statement.PublicID, IdempotencyKey: "job:draft-a", BodyHash: strings.Repeat("d", 64)}
+	second := input
+	second.IdempotencyKey = "job:draft-b"
+	second.BodyHash = strings.Repeat("e", 64)
+
+	err = repo.ValidateRecognitionTransactions(ctx, accountID, bookID, []RecognitionTransactionInput{input, second}, false)
+	require.ErrorContains(t, err, "超过未还金额")
+
+	db := repo.(*repository).db
+	var transactionCount int64
+	require.NoError(t, db.Model(&model.FinanceTransaction{}).Count(&transactionCount).Error)
+	require.Zero(t, transactionCount)
+	statements, err := repo.ListStatements(ctx, accountID, bookID)
+	require.NoError(t, err)
+	require.Zero(t, statements[0].PaidFen)
 }
 
 func TestPostgresManualTransactionReliability(t *testing.T) {

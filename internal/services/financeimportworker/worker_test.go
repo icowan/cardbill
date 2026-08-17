@@ -351,6 +351,7 @@ func (p *blockingDraftProcessor) ProcessLeasedJob(ctx context.Context, job types
 	}
 	occurredAt := time.Now().UTC()
 	_, err := p.repository.CreateDraft(ctx, job.AccountID, book.PublicID, job.PublicID, workerID, financeingestion.DraftInput{
+		Kind:            types.FinanceTransactionKindExpense,
 		Merchant:        "导入商户",
 		AmountFen:       100,
 		OccurredAt:      &occurredAt,

@@ -14,6 +14,7 @@ type Service interface {
 	ListAccounts(context.Context, uint, string) ([]AccountResponse, error)
 	CreateAccount(context.Context, uint, string, AccountRequest) (*AccountResponse, error)
 	UpdateAccount(context.Context, uint, string, string, AccountRuleRequest) (*AccountResponse, error)
+	PatchAccount(context.Context, uint, string, string, AccountPatchRequest) (*AccountResponse, error)
 	ListCategories(context.Context, uint, string) ([]CategoryResponse, error)
 	CreateCategory(context.Context, uint, string, CategoryRequest) (*CategoryResponse, error)
 	ListTransactions(context.Context, uint, string, string, string, string) (*TransactionList, error)
@@ -42,7 +43,7 @@ func NewService(r financecore.Repository, matchers ...CategoryMatcher) Service {
 	return &service{repository: r, categoryMatcher: matcher}
 }
 func account(v financecore.AccountBalance) AccountResponse {
-	return AccountResponse{ID: v.ID, Name: v.Name, Type: v.Type, Institution: v.Institution, BalanceFen: v.BalanceFen, IncludeInNetWorth: v.IncludeInNetWorth}
+	return AccountResponse{ID: v.ID, Name: v.Name, Type: v.Type, Institution: v.Institution, BalanceFen: v.BalanceFen, LastFour: v.LastFour, RecognitionAliases: v.RecognitionAliases, IncludeInNetWorth: v.IncludeInNetWorth, TypeEditable: v.TypeEditable}
 }
 func transaction(v *financecore.TransactionDTO) *TransactionResponse {
 	deletedAt := ""
@@ -70,7 +71,7 @@ func (s *service) ListAccounts(ctx context.Context, id uint, book string) ([]Acc
 	return out, nil
 }
 func (s *service) CreateAccount(ctx context.Context, id uint, book string, v AccountRequest) (*AccountResponse, error) {
-	row, err := s.repository.CreateAccount(ctx, id, book, financecore.AccountInput{Name: v.Name, Type: v.Type, Institution: v.Institution, OpeningBalanceFen: v.OpeningBalanceFen})
+	row, err := s.repository.CreateAccount(ctx, id, book, financecore.AccountInput{Name: v.Name, Type: v.Type, Institution: v.Institution, OpeningBalanceFen: v.OpeningBalanceFen, LastFour: v.LastFour, RecognitionAliases: v.RecognitionAliases})
 	if err != nil {
 		return nil, err
 	}
@@ -79,6 +80,14 @@ func (s *service) CreateAccount(ctx context.Context, id uint, book string, v Acc
 }
 func (s *service) UpdateAccount(ctx context.Context, id uint, book, accountID string, v AccountRuleRequest) (*AccountResponse, error) {
 	row, err := s.repository.UpdateAccount(ctx, id, book, accountID, v.IncludeInNetWorth)
+	if err != nil {
+		return nil, err
+	}
+	out := account(*row)
+	return &out, nil
+}
+func (s *service) PatchAccount(ctx context.Context, id uint, book, accountID string, v AccountPatchRequest) (*AccountResponse, error) {
+	row, err := s.repository.UpdateAccountDetails(ctx, id, book, accountID, financecore.AccountPatchInput{Name: v.Name, Type: v.Type, Institution: v.Institution, BalanceFen: v.BalanceFen, LastFour: v.LastFour, RecognitionAliases: v.RecognitionAliases, IncludeInNetWorth: v.IncludeInNetWorth})
 	if err != nil {
 		return nil, err
 	}

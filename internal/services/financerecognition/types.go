@@ -7,10 +7,11 @@ import (
 )
 
 const (
-	CodeProviderTimeout      = "provider_timeout"
-	CodeProviderUnavailable  = "provider_unavailable"
-	CodeInvalidProviderReply = "invalid_provider_response"
-	CodeInvalidSource        = "invalid_source"
+	CodeProviderTimeout         = "provider_timeout"
+	CodeProviderUnavailable     = "provider_unavailable"
+	CodeInvalidProviderReply    = "invalid_provider_response"
+	CodeInvalidSource           = "invalid_source"
+	CodeNoTransactionCandidates = "no_transaction_candidates"
 )
 
 var (
@@ -51,22 +52,44 @@ func (retention RetentionPreference) Valid() bool {
 
 // Input is either clipboard text or one image/PDF payload.
 type Input struct {
-	Text     string
-	MIMEType string
-	Data     []byte
-	DataURL  string
+	Text       string
+	MIMEType   string
+	Data       []byte
+	DataURL    string
+	References ReferenceContext
+}
+
+type AccountReference struct {
+	Ref         string   `json:"ref"`
+	Name        string   `json:"name"`
+	Institution string   `json:"institution,omitempty"`
+	Type        string   `json:"type"`
+	LastFour    string   `json:"lastFour,omitempty"`
+	Aliases     []string `json:"aliases,omitempty"`
+}
+
+type CategoryReference struct {
+	Ref  string `json:"ref"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
+type ReferenceContext struct {
+	Accounts   []AccountReference  `json:"accounts"`
+	Categories []CategoryReference `json:"categories"`
 }
 
 // Candidate is the validated, provider-independent recognition result.
 type Candidate struct {
-	Merchant         string
-	Note             string
-	AmountFen        int64
-	OccurredAt       time.Time
-	AccountPublicID  string
-	CategoryPublicID string
-	ConfidenceBPS    int
-	DuplicateOf      *string
+	Kind                  string
+	Merchant              string
+	Note                  string
+	AmountFen             int64
+	OccurredAt            time.Time
+	ConfidenceBPS         int
+	AccountRef            string
+	CategoryRef           string
+	SuggestedCategoryName string
 }
 
 type Result struct {
@@ -81,10 +104,11 @@ type Provider interface {
 type RecognitionProvider = Provider
 
 type ProviderError struct {
-	Code      string
-	Message   string
-	Retryable bool
-	Cause     error
+	Code       string
+	Message    string
+	Retryable  bool
+	HTTPStatus int
+	Cause      error
 }
 
 func (e *ProviderError) Error() string { return e.Message }

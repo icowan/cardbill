@@ -1,4 +1,4 @@
-import type { AnalyticsSnapshot, Budget, Category, Goal, WeeklyReport } from '../../../core/types'
+import type { AnalyticsSnapshot, Budget, BudgetInput, Category, Goal, GoalInput, WeeklyReport } from '../../../core/types'
 import { formatMoney } from '../../../utils/format'
 
 const app = getApp<IAppOption>()
@@ -15,8 +15,8 @@ Page({
     view: 'action', title: '下周行动', loading: true, error: '', report: null as WeeklyReport | null, analytics: null as AnalyticsSnapshot | null,
     points: [] as Array<{ label: string; amountText: string; height: number }>, budgets: [] as Budget[], goals: [] as Goal[], actionText: '',
     budgetCategories: [] as Category[], budgetCategoryOptions: [] as string[], budgetCategoryIndex: 0, budgetEditorOpen: false,
-    addingBudgetCategory: false, budgetCategoryName: '', budgetLimit: '', savingBudget: false,
-    goalEditorOpen: false, goalName: '', goalTarget: '', savingGoal: false,
+    addingBudgetCategory: false, budgetCategoryName: '', budgetLimit: '', savingBudget: false, editingBudgetId: '', budgetPeriod: '', budgetCategoryLabel: '',
+    goalEditorOpen: false, goalName: '', goalTarget: '', goalSaved: '', goalDueDate: '', savingGoal: false, editingGoalId: '',
   },
   onLoad(query: Record<string, string>) { const view = query.view ?? 'action'; this.setData({ view, title: titles[view] ?? '报表' }); void this.load() },
   async load() {
@@ -39,22 +39,30 @@ Page({
   retry() { this.setData({ loading: true, error: '' }); void this.load() },
   inputAction(event: WechatMiniprogram.Input) { this.setData({ actionText: event.detail.value }) },
   async saveAction() { const gateway = app.globalData.gateway; if (!gateway) return; const result = await gateway.weeklyReports.updateAction(this.data.actionText); wx.showToast({ title: result.ok ? '行动已更新' : result.message, icon: result.ok ? 'success' : 'none' }) },
-  addBudget() { this.setData({ budgetEditorOpen: true, budgetCategoryIndex: 0, addingBudgetCategory: this.data.budgetCategories.length === 0, budgetCategoryName: '', budgetLimit: '' }) },
+  addBudget() { this.setData({ budgetEditorOpen: true, editingBudgetId: '', budgetPeriod: currentPeriod(), budgetCategoryLabel: '', budgetCategoryIndex: 0, addingBudgetCategory: this.data.budgetCategories.length === 0, budgetCategoryName: '', budgetLimit: '' }) },
+  editBudget(event: WechatMiniprogram.BaseEvent) {
+    const id = String(event.currentTarget.dataset.id || '')
+    const budget = this.data.budgets.find(item => item.id === id)
+    if (!budget) return
+    const budgetCategoryIndex = Math.max(0, this.data.budgetCategories.findIndex(item => item.id === budget.categoryId))
+    this.setData({ budgetEditorOpen: true, editingBudgetId: budget.id, budgetPeriod: budget.period, budgetCategoryLabel: budget.category, budgetCategoryIndex, addingBudgetCategory: false, budgetCategoryName: '', budgetLimit: (budget.limitFen / 100).toFixed(2) })
+  },
   changeBudgetCategory(event: WechatMiniprogram.PickerChange) {
     const index = Number(event.detail.value)
     this.setData({ budgetCategoryIndex: index, addingBudgetCategory: index === this.data.budgetCategories.length, budgetCategoryName: '' })
   },
   inputBudgetCategory(event: WechatMiniprogram.Input) { this.setData({ budgetCategoryName: event.detail.value }) },
   inputBudgetLimit(event: WechatMiniprogram.Input) { this.setData({ budgetLimit: event.detail.value }) },
-  cancelBudget() { if (!this.data.savingBudget) this.setData({ budgetEditorOpen: false, budgetCategoryName: '', budgetLimit: '' }) },
+  cancelBudget() { if (!this.data.savingBudget) this.setData({ budgetEditorOpen: false, editingBudgetId: '', budgetCategoryName: '', budgetLimit: '' }) },
   async saveBudget() {
     const gateway = app.globalData.gateway
     if (!gateway || this.data.savingBudget) return
     const limitFen = Math.round(Number(this.data.budgetLimit) * 100)
-    if (!Number.isFinite(limitFen) || limitFen <= 0) { wx.showToast({ title: '请输入有效预算金额', icon: 'none' }); return }
+    if (!Number.isFinite(limitFen) || limitFen < 0) { wx.showToast({ title: '请输入有效预算金额', icon: 'none' }); return }
     this.setData({ savingBudget: true })
-    let category = this.data.budgetCategories[this.data.budgetCategoryIndex]
-    if (this.data.addingBudgetCategory) {
+    const editingBudget = this.data.budgets.find(item => item.id === this.data.editingBudgetId)
+    let category = editingBudget ? this.data.budgetCategories.find(item => item.id === editingBudget.categoryId) : this.data.budgetCategories[this.data.budgetCategoryIndex]
+    if (!editingBudget && this.data.addingBudgetCategory) {
       const name = this.data.budgetCategoryName.trim()
       if (!name) { this.setData({ savingBudget: false }); wx.showToast({ title: '请输入分类名称', icon: 'none' }); return }
       const created = await gateway.categories.create({ name, kind: 'expense' })
@@ -62,32 +70,46 @@ Page({
       category = created.data
     }
     if (!category) { this.setData({ savingBudget: false }); wx.showToast({ title: '请选择预算分类', icon: 'none' }); return }
-    const saved = await gateway.budgets.save({ id: '', categoryId: category.id, category: category.name, limitFen, spentFen: 0, period: currentPeriod() })
+    const input: BudgetInput = { categoryId: category.id, category: category.name, limitFen, period: editingBudget?.period || currentPeriod() }
+    if (editingBudget) input.id = editingBudget.id
+    const saved = await gateway.budgets.save(input)
     this.setData({ savingBudget: false })
     if (!saved.ok) { wx.showToast({ title: saved.message, icon: 'none' }); return }
-    this.setData({ budgetEditorOpen: false, budgetCategoryName: '', budgetLimit: '' })
-    wx.showToast({ title: '预算已保存', icon: 'success' })
-    void this.load()
+    this.setData({ budgetEditorOpen: false, editingBudgetId: '', budgetCategoryName: '', budgetLimit: '' })
+    wx.showToast({ title: editingBudget ? '预算已更新' : '预算已保存', icon: 'success' })
+    await this.load()
   },
-  addGoal() { this.setData({ goalEditorOpen: true, goalName: '', goalTarget: '' }) },
+  addGoal() { const dueAt = new Date(); dueAt.setFullYear(dueAt.getFullYear() + 1); this.setData({ goalEditorOpen: true, editingGoalId: '', goalName: '', goalTarget: '', goalSaved: '0.00', goalDueDate: dueAt.toISOString().slice(0, 10) }) },
+  editGoal(event: WechatMiniprogram.BaseEvent) {
+    const id = String(event.currentTarget.dataset.id || '')
+    const goal = this.data.goals.find(item => item.id === id)
+    if (!goal) return
+    this.setData({ goalEditorOpen: true, editingGoalId: goal.id, goalName: goal.name, goalTarget: (goal.targetFen / 100).toFixed(2), goalSaved: (goal.savedFen / 100).toFixed(2), goalDueDate: goal.dueAt.slice(0, 10) })
+  },
   inputGoalName(event: WechatMiniprogram.Input) { this.setData({ goalName: event.detail.value }) },
   inputGoalTarget(event: WechatMiniprogram.Input) { this.setData({ goalTarget: event.detail.value }) },
-  cancelGoal() { if (!this.data.savingGoal) this.setData({ goalEditorOpen: false, goalName: '', goalTarget: '' }) },
+  inputGoalSaved(event: WechatMiniprogram.Input) { this.setData({ goalSaved: event.detail.value }) },
+  changeGoalDueDate(event: WechatMiniprogram.PickerChange) { this.setData({ goalDueDate: String(event.detail.value) }) },
+  cancelGoal() { if (!this.data.savingGoal) this.setData({ goalEditorOpen: false, editingGoalId: '', goalName: '', goalTarget: '', goalSaved: '', goalDueDate: '' }) },
   async saveGoal() {
     const gateway = app.globalData.gateway
     if (!gateway || this.data.savingGoal) return
     const name = this.data.goalName.trim()
     const targetFen = Math.round(Number(this.data.goalTarget) * 100)
+    const savedFen = Math.round(Number(this.data.goalSaved) * 100)
     if (!name) { wx.showToast({ title: '请输入目标名称', icon: 'none' }); return }
     if (!Number.isFinite(targetFen) || targetFen <= 0) { wx.showToast({ title: '请输入有效目标金额', icon: 'none' }); return }
+    if (!Number.isFinite(savedFen) || savedFen < 0) { wx.showToast({ title: '请输入有效已存金额', icon: 'none' }); return }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(this.data.goalDueDate) || Number.isNaN(Date.parse(`${this.data.goalDueDate}T23:59:59+08:00`))) { wx.showToast({ title: '请选择有效目标日期', icon: 'none' }); return }
     this.setData({ savingGoal: true })
-    const dueAt = new Date()
-    dueAt.setFullYear(dueAt.getFullYear() + 1)
-    const saved = await gateway.goals.save({ id: '', name, targetFen, savedFen: 0, dueAt: dueAt.toISOString() })
+    const input: GoalInput = { name, targetFen, savedFen, dueAt: `${this.data.goalDueDate}T23:59:59+08:00` }
+    if (this.data.editingGoalId) input.id = this.data.editingGoalId
+    const saved = await gateway.goals.save(input)
     this.setData({ savingGoal: false })
     if (!saved.ok) { wx.showToast({ title: saved.message, icon: 'none' }); return }
-    this.setData({ goalEditorOpen: false, goalName: '', goalTarget: '' })
-    wx.showToast({ title: '目标已保存', icon: 'success' })
-    void this.load()
+    const updated = Boolean(this.data.editingGoalId)
+    this.setData({ goalEditorOpen: false, editingGoalId: '', goalName: '', goalTarget: '', goalSaved: '', goalDueDate: '' })
+    wx.showToast({ title: updated ? '目标已更新' : '目标已保存', icon: 'success' })
+    await this.load()
   },
 })

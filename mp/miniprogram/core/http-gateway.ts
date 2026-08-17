@@ -1,5 +1,5 @@
 import type { FinanceGateway, GatewayErrorCode, GatewayResult } from './gateway'
-import type { Account, AnalyticsSnapshot, Book, Budget, CalendarView, Capabilities, Category, CategoryRule, CategoryRuleInput, CreditCardStatement, DataExportCreateResult, DataExportDownload, DataExportScope, DataExportTask, Entitlements, Goal, HomeSnapshot, ImportConfirmResult, ImportCreateInput, ImportJob, ImportMappingInput, ImportPreview, Invitation, Liability, LiabilityInput, LiabilityPatch, Member, NotificationPreferences, OnboardingInput, OnboardingResult, Order, PrivacyPreferences, RecognitionConfirmResult, RecognitionCreateInput, RecognitionJob, RecurringOccurrence, RecurringRule, RecurringRuleInput, RefundRequest, Session, TimelineView, Transaction, TransactionDraft, TransactionDraftPatch, TransactionPage, WeeklyReport } from './types'
+import type { Account, AccountPatch, AnalyticsSnapshot, Book, Budget, BudgetInput, CalendarView, Capabilities, Category, CategoryRule, CategoryRuleInput, CreditCardStatement, DataExportCreateResult, DataExportDownload, DataExportScope, DataExportTask, Entitlements, Goal, GoalInput, HomeSnapshot, ImportConfirmResult, ImportCreateInput, ImportJob, ImportMappingInput, ImportPreview, Invitation, Liability, LiabilityInput, LiabilityPatch, Member, NotificationPreferences, OnboardingInput, OnboardingResult, Order, PrivacyPreferences, RecognitionConfirmResult, RecognitionCreateInput, RecognitionJob, RecognitionJobSummary, RecurringOccurrence, RecurringRule, RecurringRuleInput, RefundRequest, Session, TimelineView, Transaction, TransactionDraft, TransactionDraftPatch, TransactionPage, WeeklyReport } from './types'
 
 interface Envelope<T> { success: boolean; code: number; data?: T; message: string; errorCode?: string; retryable?: boolean; traceId?: string }
 interface AuthSession extends Session { accessToken?: string; refreshToken?: string; refreshFamilyId?: string }
@@ -167,6 +167,12 @@ export class HttpFinanceGateway implements FinanceGateway {
   private recognitionJob(payload: RecognitionPayload): RecognitionJob {
     const status = payload.status
     const message = payload.errorMessage || (status === 'needs_review' ? '识别完成，请确认候选流水' : status === 'completed' || status === 'succeeded' ? '识别任务已完成' : status === 'failed' ? '识别失败，请改用手动记账' : status === 'cancelled' || status === 'canceled' ? '已取消，未写入流水' : status === 'queued' ? '已进入识别队列' : '正在整理凭证')
+    return { ...payload, drafts: payload.drafts || [], message }
+  }
+
+  private recognitionJobSummary(payload: Omit<RecognitionJobSummary, 'message'>): RecognitionJobSummary {
+    const status = payload.status
+    const message = payload.errorMessage || (status === 'needs_review' ? '识别完成，请确认候选流水' : status === 'completed' || status === 'succeeded' ? '识别任务已完成' : status === 'failed' ? '识别失败，请改用手动记账' : status === 'cancelled' || status === 'canceled' ? '已取消，未写入流水' : status === 'queued' ? '已进入识别队列' : '正在整理凭证')
     return { ...payload, message }
   }
 
@@ -244,14 +250,20 @@ export class HttpFinanceGateway implements FinanceGateway {
   calendar = { list: async (month: string): Promise<GatewayResult<CalendarView>> => { const missing = this.requireBook<CalendarView>(); return missing || this.request<CalendarView>('GET', this.bookPath(`/calendar?month=${encodeURIComponent(month)}`)) } }
   timeline = { list: async (input: { from: string; to: string; types?: string[] }): Promise<GatewayResult<TimelineView>> => { const missing = this.requireBook<TimelineView>(); if (missing) return missing; const params = [`from=${encodeURIComponent(input.from)}`, `to=${encodeURIComponent(input.to)}`, ...(input.types || []).map(type => `types=${encodeURIComponent(type)}`)]; return this.request<TimelineView>('GET', this.bookPath(`/timeline?${params.join('&')}`)) } }
   recognitionJobs = {
+    list: async (input?: { statuses?: RecognitionJobSummary['status'][]; limit?: number }): Promise<GatewayResult<RecognitionJobSummary[]>> => {
+      const missing = this.requireBook<RecognitionJobSummary[]>(); if (missing) return missing
+      const query = [input?.statuses?.length ? `statuses=${encodeURIComponent(input.statuses.join(','))}` : '', input?.limit ? `limit=${encodeURIComponent(String(input.limit))}` : ''].filter(Boolean).join('&')
+      const result = await this.request<Array<Omit<RecognitionJobSummary, 'message'>>>('GET', this.bookPath(`/recognition/jobs${query ? `?${query}` : ''}`))
+      return result.ok ? { ...result, data: result.data.map(item => this.recognitionJobSummary(item)) } : result
+    },
     create: async (input: RecognitionCreateInput): Promise<GatewayResult<RecognitionJob>> => {
       const missing = this.requireBook<RecognitionJob>(); if (missing) return missing
       const path = this.bookPath('/recognition/jobs')
       if (input.localPath) {
-        const result = await this.upload<RecognitionPayload>(path, input.localPath)
+        const result = await this.upload<RecognitionPayload>(path, input.localPath, { source: input.source || 'screenshot' })
         return result.ok ? { ...result, data: this.recognitionJob(result.data) } : result
       }
-      const payload = input.clipboardText !== undefined ? { clipboardText: input.clipboardText } : { text: input.text || '' }
+      const payload = input.clipboardText !== undefined ? { clipboardText: input.clipboardText, source: input.source || 'clipboard' } : { text: input.text || '', source: input.source || 'clipboard' }
       const result = await this.request<RecognitionPayload>('POST', path, payload)
       return result.ok ? { ...result, data: this.recognitionJob(result.data) } : result
     },
@@ -269,7 +281,7 @@ export class HttpFinanceGateway implements FinanceGateway {
   transactionDrafts = {
     update: async (jobId: string, draftId: string, patch: TransactionDraftPatch): Promise<GatewayResult<TransactionDraft>> => {
       const missing = this.requireBook<TransactionDraft>(); if (missing) return missing
-      return this.request<TransactionDraft>('PATCH' as WechatMiniprogram.RequestOption['method'], this.bookPath(`/recognition/jobs/${encodeURIComponent(jobId)}/drafts/${encodeURIComponent(draftId)}`), patch)
+      return this.request<TransactionDraft>('PUT', this.bookPath(`/recognition/jobs/${encodeURIComponent(jobId)}/drafts/${encodeURIComponent(draftId)}`), patch)
     },
     confirm: async (jobId: string, draftIds: string[]): Promise<GatewayResult<RecognitionConfirmResult>> => {
       const missing = this.requireBook<RecognitionConfirmResult>(); if (missing) return missing
@@ -331,14 +343,15 @@ export class HttpFinanceGateway implements FinanceGateway {
       return this.imports.get(jobId)
     },
   }
-  budgets = { list: async () => { const missing = this.requireBook<Budget[]>(); return missing || this.request<Budget[]>('GET', this.bookPath('/budgets')) }, save: async (input: Budget) => { const missing = this.requireBook<Budget>(); return missing || this.request<Budget>('PUT', this.bookPath('/budgets'), input) } }
-  goals = { list: async () => { const missing = this.requireBook<Goal[]>(); return missing || this.request<Goal[]>('GET', this.bookPath('/goals')) }, save: async (input: Goal) => { const missing = this.requireBook<Goal>(); return missing || this.request<Goal>('PUT', this.bookPath('/goals'), input) } }
+  budgets = { list: async () => { const missing = this.requireBook<Budget[]>(); return missing || this.request<Budget[]>('GET', this.bookPath('/budgets')) }, save: async (input: BudgetInput) => { const missing = this.requireBook<Budget>(); return missing || this.request<Budget>('PUT', this.bookPath('/budgets'), input) } }
+  goals = { list: async () => { const missing = this.requireBook<Goal[]>(); return missing || this.request<Goal[]>('GET', this.bookPath('/goals')) }, save: async (input: GoalInput) => { const missing = this.requireBook<Goal>(); return missing || this.request<Goal>('PUT', this.bookPath('/goals'), input) } }
   weeklyReports = { current: async () => { const missing = this.requireBook<WeeklyReport>(); return missing || this.request<WeeklyReport>('GET', this.bookPath('/reports/weekly/current')) }, updateAction: async (action: string) => { const missing = this.requireBook<WeeklyReport>(); return missing || this.request<WeeklyReport>('PUT', this.bookPath('/reports/weekly/current/action'), { action }) } }
   analytics = { monthly: async () => { const missing = this.requireBook<AnalyticsSnapshot>(); return missing || this.request<AnalyticsSnapshot>('GET', this.bookPath('/reports/monthly')) }, yearly: async () => { const missing = this.requireBook<AnalyticsSnapshot>(); return missing || this.request<AnalyticsSnapshot>('GET', this.bookPath('/reports/yearly')) }, byCategory: async () => { const missing = this.requireBook<AnalyticsSnapshot>(); return missing || this.request<AnalyticsSnapshot>('GET', this.bookPath('/reports/categories')) } }
   accounts = {
     list: async () => { const missing = this.requireBook<Account[]>(); return missing || this.request<Account[]>('GET', this.bookPath('/accounts')) },
-    save: async (input: Account) => { const missing = this.requireBook<Account>(); return missing || this.request<Account>('POST', this.bookPath('/accounts'), { name: input.name, type: input.type, institution: input.institution, openingBalanceFen: input.balanceFen }) },
-    updateRules: async (accountId: string, input: { includeInNetWorth: boolean }) => { const missing = this.requireBook<Account>(); return missing || this.request<Account>('PATCH' as WechatMiniprogram.RequestOption['method'], this.bookPath(`/accounts/${accountId}/rules`), input) },
+    save: async (input: Account) => { const missing = this.requireBook<Account>(); return missing || this.request<Account>('POST', this.bookPath('/accounts'), { name: input.name, type: input.type, institution: input.institution, openingBalanceFen: input.balanceFen, lastFour: input.lastFour || '', recognitionAliases: input.recognitionAliases || [] }) },
+    update: async (accountId: string, input: AccountPatch) => { const missing = this.requireBook<Account>(); return missing || this.request<Account>('PUT', this.bookPath(`/accounts/${encodeURIComponent(accountId)}`), input) },
+    updateRules: async (accountId: string, input: { includeInNetWorth: boolean }) => { const missing = this.requireBook<Account>(); return missing || this.request<Account>('PUT', this.bookPath(`/accounts/${accountId}/rules`), input) },
   }
   creditCards = { statements: async () => { const missing = this.requireBook<CreditCardStatement[]>(); return missing || this.request<CreditCardStatement[]>('GET', this.bookPath('/statements')) } }
   statements = { get: async (id: string): Promise<GatewayResult<CreditCardStatement>> => { const rows = await this.creditCards.statements(); if (!rows.ok) return rows as GatewayResult<CreditCardStatement>; const value = rows.data.find(item => item.id === id); return value ? { ok: true, data: value, requestId: rows.requestId } : { ok: false, code: 'not_found', message: '账单不存在', requestId: rows.requestId, retryable: false } } }

@@ -3,6 +3,7 @@
   <view class="page-head"><view><view class="eyebrow">资产与欠款</view><view class="title">知道自己站在哪里</view></view><button class="family" bindtap="openFamily" aria-label="家庭账本"><image class="family__icon" src="/assets/icons/users-green.png" mode="aspectFit"></image></button></view>
   <state-panel wx:if="{{loading}}" state="loading" title="正在清点家底" message="账户、信用卡与贷款正在汇总。"></state-panel>
   <state-panel wx:elif="{{error}}" state="error" title="家底暂时没算清" message="{{error}}"></state-panel>
+  <state-panel wx:elif="{{needsLogin}}" state="empty" title="登录后看清家底" message="账户、信用卡账单和贷款都会在登录后汇总在这里。" action-label="微信登录" bind:action="gotoLogin"></state-panel>
   <block wx:else>
     <view class="net surface"><view class="eyebrow">净资产</view><view class="net__amount">{{netWorthText}}</view><view class="net__meta">资产减去信用卡与贷款欠款</view></view>
     <view class="section"><view class="section__head"><view class="section__title">账户</view><button class="text-button" data-view="account-edit" bindtap="openView">添加</button></view><view class="surface"><view wx:for="{{accounts}}" wx:key="id" class="row" data-view="account" data-id="{{item.id}}" bindtap="openView"><view class="row__main"><view class="row__title">{{item.name}}</view><view class="row__meta">{{item.institution}} · {{item.type}}</view></view><view class="row__value">{{item.balanceText}}</view></view></view></view>

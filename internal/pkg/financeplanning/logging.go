@@ -39,3 +39,19 @@ func (l *loggingService) SaveBudget(c context.Context, id uint, b string, reques
 	}()
 	return l.Service.SaveBudget(c, id, b, request)
 }
+
+func (l *loggingService) ListGoals(c context.Context, id uint, b string) (v []GoalResponse, e error) {
+	start := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "ListGoals", "accountId", id, "bookId", b, "took", time.Since(start), "err", e)
+	}()
+	return l.Service.ListGoals(c, id, b)
+}
+
+func (l *loggingService) SaveGoal(c context.Context, id uint, b string, request GoalRequest) (v *GoalResponse, e error) {
+	start := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "SaveGoal", "accountId", id, "bookId", b, "goalPublicId", request.ID, "took", time.Since(start), "err", e)
+	}()
+	return l.Service.SaveGoal(c, id, b, request)
+}

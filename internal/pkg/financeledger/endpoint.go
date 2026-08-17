@@ -12,10 +12,11 @@ type requestEnvelope struct {
 	Version                                                                              int64
 	Account                                                                              AccountRequest
 	AccountRule                                                                          AccountRuleRequest
+	AccountPatch                                                                         AccountPatchRequest
 	CategoryInput                                                                        CategoryRequest
 	Transaction                                                                          TransactionRequest
 }
-type Endpoints struct{ ListAccounts, CreateAccount, UpdateAccount, ListCategories, CreateCategory, ListTransactions, ListTrash, GetTransaction, CreateTransaction, UpdateTransaction, DeleteTransaction, RestoreTransaction endpoint.Endpoint }
+type Endpoints struct{ ListAccounts, CreateAccount, UpdateAccount, PatchAccount, ListCategories, CreateCategory, ListTransactions, ListTrash, GetTransaction, CreateTransaction, UpdateTransaction, DeleteTransaction, RestoreTransaction endpoint.Endpoint }
 
 func accountID(ctx context.Context) (uint, error) {
 	id, ok := financeauth.AccountID(ctx)
@@ -41,6 +42,8 @@ func MakeEndpoints(s Service) Endpoints {
 		return s.CreateAccount(ctx, id, r.BookID, r.Account)
 	}), UpdateAccount: wrap(func(ctx context.Context, id uint, r requestEnvelope) (interface{}, error) {
 		return s.UpdateAccount(ctx, id, r.BookID, r.AccountID, r.AccountRule)
+	}), PatchAccount: wrap(func(ctx context.Context, id uint, r requestEnvelope) (interface{}, error) {
+		return s.PatchAccount(ctx, id, r.BookID, r.AccountID, r.AccountPatch)
 	}), ListCategories: wrap(func(ctx context.Context, id uint, r requestEnvelope) (interface{}, error) {
 		return s.ListCategories(ctx, id, r.BookID)
 	}), CreateCategory: wrap(func(ctx context.Context, id uint, r requestEnvelope) (interface{}, error) {

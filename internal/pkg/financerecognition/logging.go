@@ -27,9 +27,17 @@ func NewLogging(logger log.Logger) func(Service) Service {
 func (l *loggingService) CreateJob(ctx context.Context, accountID uint, bookID string, input CreateInput) (result *JobResponse, err error) {
 	begin := time.Now()
 	defer func() {
-		l.record("CreateJob", accountID, bookID, "", begin, err, "source_bytes", len(input.Data), "has_text", strings.TrimSpace(input.Text) != "")
+		l.record("CreateJob", accountID, bookID, "", begin, err, "source", input.Source, "source_bytes", len(input.Data), "has_text", strings.TrimSpace(input.Text) != "")
 	}()
 	return l.Service.CreateJob(ctx, accountID, bookID, input)
+}
+
+func (l *loggingService) ListJobs(ctx context.Context, accountID uint, bookID string, request ListJobsRequest) (result []JobSummaryResponse, err error) {
+	begin := time.Now()
+	defer func() {
+		l.record("ListJobs", accountID, bookID, "", begin, err, "status_count", len(request.Statuses), "limit", request.Limit, "result_count", len(result))
+	}()
+	return l.Service.ListJobs(ctx, accountID, bookID, request)
 }
 
 func (l *loggingService) GetJob(ctx context.Context, accountID uint, bookID, jobID string) (result *JobResponse, err error) {

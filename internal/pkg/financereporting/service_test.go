@@ -47,6 +47,11 @@ func TestSafeToSpendDoesNotDeductMatchedRepaymentTwice(t *testing.T) {
 	require.Equal(t, int64(7000), safe.CardRepaymentsFen)
 }
 
+func TestTransactionProjectionPreservesKind(t *testing.T) {
+	projected := trans(financecore.TransactionDTO{ID: "refund-1", Kind: "refund"})
+	require.Equal(t, "refund", projected.Kind)
+}
+
 func TestPrimaryGoalDrivesHomeTaskAndWeeklyAction(t *testing.T) {
 	cases := []struct {
 		goal   string

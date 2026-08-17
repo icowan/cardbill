@@ -3,6 +3,7 @@
   <view class="eyebrow">每周复盘</view><view class="title">少看图，多做决定</view>
   <state-panel wx:if="{{loading}}" state="loading" title="正在生成本周账页" message="把流水整理成人话结论。"></state-panel>
   <state-panel wx:elif="{{error}}" state="error" title="周刊暂时不可用" message="{{error}}"></state-panel>
+  <state-panel wx:elif="{{needsLogin}}" state="empty" title="登录后生成周刊" message="每周复盘会把流水整理成人话结论，登录后即可查看。" action-label="微信登录" bind:action="gotoLogin"></state-panel>
   <block wx:elif="{{report}}">
     <state-panel wx:if="{{report.status === 'insufficient_data'}}" state="empty" title="再记几天就有结论" message="{{report.insight}}"></state-panel>
     <block wx:else>

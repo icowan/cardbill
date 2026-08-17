@@ -1,5 +1,5 @@
 import type { FinanceGateway, GatewayErrorCode, GatewayResult, MockDevControls } from '../core/gateway'
-import type { Account, AnalyticsSnapshot, Book, Budget, CalendarView, Capabilities, Category, CategoryRule, CategoryRuleInput, CreditCardStatement, DataExportCreateResult, DataExportDownload, DataExportScope, DataExportTask, Goal, HomeSnapshot, ImportConfirmResult, ImportCreateInput, ImportJob, ImportMappingInput, ImportPreview, Invitation, Liability, LiabilityInput, LiabilityPatch, Member, NotificationPreferences, OnboardingInput, OnboardingResult, Order, PrivacyPreferences, RecognitionConfirmResult, RecognitionCreateInput, RecognitionJob, RecurringOccurrence, RecurringRule, RecurringRuleInput, RefundRequest, Session, TimelineEvent, TimelineView, Transaction, TransactionDraft, TransactionDraftPatch, WeeklyReport } from '../core/types'
+import type { Account, AccountPatch, AnalyticsSnapshot, Book, Budget, BudgetInput, CalendarView, Capabilities, Category, CategoryRule, CategoryRuleInput, CreditCardStatement, DataExportCreateResult, DataExportDownload, DataExportScope, DataExportTask, Goal, GoalInput, HomeSnapshot, ImportConfirmResult, ImportCreateInput, ImportJob, ImportMappingInput, ImportPreview, Invitation, Liability, LiabilityInput, LiabilityPatch, Member, NotificationPreferences, OnboardingInput, OnboardingResult, Order, PrivacyPreferences, RecognitionConfirmResult, RecognitionCreateInput, RecognitionJob, RecognitionJobSummary, RecurringOccurrence, RecurringRule, RecurringRuleInput, RefundRequest, Session, TimelineEvent, TimelineView, Transaction, TransactionDraft, TransactionDraftPatch, WeeklyReport } from '../core/types'
 import { MockDatabase } from './database'
 import { MOCK_SCENARIOS } from './scenarios'
 
@@ -18,7 +18,7 @@ export class MockFinanceGateway implements FinanceGateway, MockDevControls {
 
   capabilities = {
     get: async (): Promise<GatewayResult<Capabilities>> => this.success({
-      recognition: { enabled: true, maxUploadBytes: 10 << 20 },
+      recognition: { enabled: true, maxUploadBytes: 10 << 20, schemaVersion: 2, supportedKinds: ['expense', 'income', 'transfer', 'repayment', 'refund'], jobInbox: true, referenceMatching: true, categorySuggestions: true },
       import: { csv: true, xlsx: true, pdf: true },
       rules: true,
       recurring: true,
@@ -273,6 +273,11 @@ export class MockFinanceGateway implements FinanceGateway, MockDevControls {
   timeline = { list: async (input: { from: string; to: string; types?: string[] }): Promise<GatewayResult<TimelineView>> => { const items = this.timelineEvents().filter(item => item.localDate >= input.from.slice(0, 10) && item.localDate < input.to.slice(0, 10) && (!input.types?.length || input.types.includes(item.type))); return this.success({ from: input.from, to: input.to, timezone: 'Asia/Shanghai', items }) } }
 
   recognitionJobs = {
+    list: async (input?: { statuses?: RecognitionJobSummary['status'][]; limit?: number }): Promise<GatewayResult<RecognitionJobSummary[]>> => {
+      let jobs = this.database.snapshot().recognitionJobs
+      if (input?.statuses?.length) jobs = jobs.filter(job => input.statuses?.includes(job.status))
+      return this.success(jobs.slice(0, input?.limit || 20))
+    },
     create: async (input: RecognitionCreateInput): Promise<GatewayResult<RecognitionJob>> => {
       const state = this.database.snapshot()
       if (state.scenarioId === 'recovery_errors') return this.failure('timeout', '模拟识别任务超时，可改用手动记账', true)
@@ -282,15 +287,17 @@ export class MockFinanceGateway implements FinanceGateway, MockDevControls {
       const jobId = `job-mock-${state.recognitionJobs.length + 1}`
       const job: RecognitionJob = {
         id: jobId,
-        source: input.source || (input.clipboardText !== undefined ? 'clipboard' : input.localPath ? 'screenshot' : 'manual'),
+        source: input.source || (input.localPath ? 'screenshot' : 'clipboard'),
         kind: 'recognition',
         status: 'queued',
         progress: 0,
         attempt: 0,
         message: '已进入本地模拟识别队列',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
         drafts: [
-          { id: `${jobId}-draft-1`, merchant: lowConfidence ? '商户待确认' : '永辉超市', category: lowConfidence ? '待分类' : '日用', amountFen: 8630, occurredAt: '2026-07-11T20:06:00+08:00', confidence: lowConfidence ? 0.54 : 0.96, confidenceBps: lowConfidence ? 5400 : 9600, selected: true, version: 1 },
-          { id: `${jobId}-draft-2`, merchant: '地铁出行', category: '交通', amountFen: 600, occurredAt: '2026-07-11T18:15:00+08:00', confidence: 0.91, confidenceBps: 9100, duplicateOf: duplicate ? 'tx-002' : undefined, selected: !duplicate, version: 1 },
+          { id: `${jobId}-draft-1`, kind: 'expense', merchant: lowConfidence ? '商户待确认' : '永辉超市', category: lowConfidence ? '待分类' : '日用', amountFen: 8630, occurredAt: '2026-07-11T20:06:00+08:00', confidence: lowConfidence ? 0.54 : 0.96, confidenceBps: lowConfidence ? 5400 : 9600, selected: true, version: 1 },
+          { id: `${jobId}-draft-2`, kind: 'expense', merchant: '地铁出行', category: '交通', amountFen: 600, occurredAt: '2026-07-11T18:15:00+08:00', confidence: 0.91, confidenceBps: 9100, duplicateOf: duplicate ? 'tx-002' : undefined, selected: !duplicate, version: 1 },
         ],
       }
       this.database.update(next => { next.recognitionJobs.push(job); next.entitlements.recognitionUsed += 1 })
@@ -332,7 +339,8 @@ export class MockFinanceGateway implements FinanceGateway, MockDevControls {
       const job = state.recognitionJobs.find(item => item.id === jobId)
       if (!job) return this.failure('validation', '识别任务不存在')
       const transactions = job.drafts.filter(item => draftIds.includes(item.id)).map(item => ({ id: `tx-${item.id}`, merchant: item.merchant, amountFen: item.amountFen, occurredAt: item.occurredAt || new Date().toISOString(), status: 'confirmed' }))
-      const updated = this.database.update(next => { next.transactions.unshift(...transactions.map(item => ({ ...item, category: '', accountName: '', status: 'confirmed' as const }))); const target = next.recognitionJobs.find(item => item.id === jobId); if (target) { target.status = 'succeeded'; target.message = `已记入 ${transactions.length} 笔流水` } })
+      const selectedDrafts = job.drafts.filter(item => draftIds.includes(item.id))
+      const updated = this.database.update(next => { next.transactions.unshift(...transactions.map((item, index) => ({ ...item, kind: selectedDrafts[index].kind, sourceAccountId: selectedDrafts[index].accountPublicId, destinationAccountId: selectedDrafts[index].destinationAccountPublicId, categoryId: selectedDrafts[index].categoryPublicId, category: '', accountName: '', status: 'confirmed' as const }))); const target = next.recognitionJobs.find(item => item.id === jobId); if (target) { target.status = 'succeeded'; target.message = `已记入 ${transactions.length} 笔流水` } })
       const updatedJob = updated.recognitionJobs.find(item => item.id === jobId)
       return updatedJob ? this.success({ job: updatedJob, transactions }) : this.failure('not_found', '识别任务不存在')
     },
@@ -404,8 +412,8 @@ export class MockFinanceGateway implements FinanceGateway, MockDevControls {
     cancel: async (jobId: string): Promise<GatewayResult<ImportJob>> => { const item = this.importJobs.get(jobId); if (!item) return this.failure('not_found', '导入任务不存在'); const job = { ...item.job, status: 'cancelled' as const, updatedAt: new Date().toISOString() }; this.importJobs.set(jobId, { job, preview: { ...item.preview, job } }); return this.success(job) },
   }
 
-  budgets = { list: async (): Promise<GatewayResult<Budget[]>> => this.success(this.database.snapshot().budgets), save: async (input: Budget) => { this.database.update(next => { const index = next.budgets.findIndex(item => item.id === input.id); if (index >= 0) next.budgets[index] = input; else next.budgets.push(input) }); return this.success(input) } }
-  goals = { list: async (): Promise<GatewayResult<Goal[]>> => this.success(this.database.snapshot().goals), save: async (input: Goal) => { this.database.update(next => { const index = next.goals.findIndex(item => item.id === input.id); if (index >= 0) next.goals[index] = input; else next.goals.push(input) }); return this.success(input) } }
+  budgets = { list: async (): Promise<GatewayResult<Budget[]>> => this.success(this.database.snapshot().budgets), save: async (input: BudgetInput) => { let saved!: Budget; this.database.update(next => { const index = input.id ? next.budgets.findIndex(item => item.id === input.id) : -1; const current = index >= 0 ? next.budgets[index] : undefined; saved = { id: input.id || `budget-local-${next.budgets.length + 1}`, categoryId: input.categoryId, category: input.category, limitFen: input.limitFen, spentFen: current?.spentFen || 0, period: input.period }; if (index >= 0) next.budgets[index] = saved; else next.budgets.push(saved) }); return this.success(saved) } }
+  goals = { list: async (): Promise<GatewayResult<Goal[]>> => this.success(this.database.snapshot().goals), save: async (input: GoalInput) => { const saved: Goal = { ...input, id: input.id || `goal-local-${this.database.snapshot().goals.length + 1}` }; this.database.update(next => { const index = next.goals.findIndex(item => item.id === saved.id); if (index >= 0) next.goals[index] = saved; else next.goals.push(saved) }); return this.success(saved) } }
 
   private report(): WeeklyReport {
     const insufficient = this.database.snapshot().scenarioId === 'fresh'
@@ -417,7 +425,15 @@ export class MockFinanceGateway implements FinanceGateway, MockDevControls {
   analytics = { monthly: async () => this.success(this.analyticsSnapshot('月度现金流')), yearly: async () => this.success(this.analyticsSnapshot('年度收支')), byCategory: async () => this.success(this.analyticsSnapshot('分类趋势')) }
   accounts = {
     list: async (): Promise<GatewayResult<Account[]>> => this.success(this.database.snapshot().accounts),
-    save: async (input: Account) => { this.database.update(next => { const index = next.accounts.findIndex(item => item.id === input.id); if (index >= 0) next.accounts[index] = input; else next.accounts.push(input) }); return this.success(input) },
+    save: async (input: Account) => { const saved = { ...input, id: input.id || `account-mock-${this.database.snapshot().accounts.length + 1}`, typeEditable: input.typeEditable ?? true }; this.database.update(next => { const index = next.accounts.findIndex(item => item.id === saved.id); if (index >= 0) next.accounts[index] = saved; else next.accounts.push(saved) }); return this.success(saved) },
+    update: async (accountId: string, input: AccountPatch): Promise<GatewayResult<Account>> => {
+      const account = this.database.snapshot().accounts.find(item => item.id === accountId)
+      if (!account) return this.failure('not_found', '账户不存在')
+      if (input.type && input.type !== account.type && account.typeEditable === false) return this.failure('conflict', '该账户已有流水或关联规则，不能修改类型')
+      const updated = { ...account, ...input }
+      this.database.update(next => { const index = next.accounts.findIndex(item => item.id === accountId); if (index >= 0) next.accounts[index] = updated })
+      return this.success(updated)
+    },
     updateRules: async (accountId: string, input: { includeInNetWorth: boolean }): Promise<GatewayResult<Account>> => {
       const account = this.database.snapshot().accounts.find(item => item.id === accountId)
       if (!account) return this.failure('not_found', '账户不存在')

@@ -88,6 +88,13 @@ func (l *logging) ListJobs(ctx context.Context, accountID uint, bookPublicID str
 	return l.next.ListJobs(ctx, accountID, bookPublicID, status)
 }
 
+func (l *logging) ListJobsByKind(ctx context.Context, accountID uint, bookPublicID string, filter JobListFilter) (jobs []types.FinanceIngestionJob, err error) {
+	defer func(begin time.Time) {
+		l.record(ctx, begin, "ListJobsByKind", err, "account_id", accountID, "book_public_id", bookPublicID, "kind", filter.Kind, "status_count", len(filter.Statuses), "limit", filter.Limit)
+	}(time.Now())
+	return l.next.ListJobsByKind(ctx, accountID, bookPublicID, filter)
+}
+
 func (l *logging) LeaseJobs(ctx context.Context, workerID string, now, leaseUntil time.Time, limit int) (jobs []types.FinanceIngestionJob, err error) {
 	defer func(begin time.Time) { l.record(ctx, begin, "LeaseJobs", err, "worker_id", workerID, "limit", limit) }(time.Now())
 	return l.next.LeaseJobs(ctx, workerID, now, leaseUntil, limit)
@@ -105,6 +112,13 @@ func (l *logging) RenewJobLease(ctx context.Context, accountID uint, bookPublicI
 		l.record(ctx, begin, "RenewJobLease", err, "account_id", accountID, "book_public_id", bookPublicID, "public_id", publicID, "worker_id", workerID)
 	}(time.Now())
 	return l.next.RenewJobLease(ctx, accountID, bookPublicID, publicID, workerID, now, leaseUntil)
+}
+
+func (l *logging) ScheduleJobRetry(ctx context.Context, accountID uint, bookPublicID, publicID, workerID string, now, nextAttemptAt time.Time) (err error) {
+	defer func(begin time.Time) {
+		l.record(ctx, begin, "ScheduleJobRetry", err, "account_id", accountID, "book_public_id", bookPublicID, "public_id", publicID, "worker_id", workerID, "next_attempt_at", nextAttemptAt)
+	}(time.Now())
+	return l.next.ScheduleJobRetry(ctx, accountID, bookPublicID, publicID, workerID, now, nextAttemptAt)
 }
 
 func (l *logging) UpdateJobProgress(ctx context.Context, accountID uint, bookPublicID, publicID, workerID string, progress int, now time.Time) (err error) {
@@ -135,6 +149,13 @@ func (l *logging) FailJob(ctx context.Context, accountID uint, bookPublicID, pub
 	return l.next.FailJob(ctx, accountID, bookPublicID, publicID, workerID, errorCode, errorMessage, now)
 }
 
+func (l *logging) FailLeasedJob(ctx context.Context, accountID uint, publicID, workerID, errorCode, errorMessage string, now time.Time) (err error) {
+	defer func(begin time.Time) {
+		l.record(ctx, begin, "FailLeasedJob", err, "account_id", accountID, "public_id", publicID, "worker_id", workerID, "error_code", errorCode)
+	}(time.Now())
+	return l.next.FailLeasedJob(ctx, accountID, publicID, workerID, errorCode, errorMessage, now)
+}
+
 func (l *logging) CancelJob(ctx context.Context, accountID uint, bookPublicID, publicID string, now time.Time) (err error) {
 	defer func(begin time.Time) {
 		l.record(ctx, begin, "CancelJob", err, "account_id", accountID, "book_public_id", bookPublicID, "public_id", publicID)
@@ -147,6 +168,13 @@ func (l *logging) CreateDraft(ctx context.Context, accountID uint, bookPublicID,
 		l.record(ctx, begin, "CreateDraft", err, "account_id", accountID, "book_public_id", bookPublicID, "job_public_id", jobPublicID, "worker_id", workerID)
 	}(time.Now())
 	return l.next.CreateDraft(ctx, accountID, bookPublicID, jobPublicID, workerID, input)
+}
+
+func (l *logging) ReplaceDraftsAndMarkJobNeedsReview(ctx context.Context, accountID uint, bookPublicID, jobPublicID, workerID string, inputs []DraftInput, now time.Time) (drafts []types.FinanceIngestionDraft, err error) {
+	defer func(begin time.Time) {
+		l.record(ctx, begin, "ReplaceDraftsAndMarkJobNeedsReview", err, "account_id", accountID, "book_public_id", bookPublicID, "job_public_id", jobPublicID, "worker_id", workerID, "draft_count", len(inputs))
+	}(time.Now())
+	return l.next.ReplaceDraftsAndMarkJobNeedsReview(ctx, accountID, bookPublicID, jobPublicID, workerID, inputs, now)
 }
 
 func (l *logging) GetDraft(ctx context.Context, accountID uint, bookPublicID, publicID string) (draft *types.FinanceIngestionDraft, err error) {

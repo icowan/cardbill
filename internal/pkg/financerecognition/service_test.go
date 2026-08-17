@@ -29,8 +29,9 @@ import (
 )
 
 const (
-	testRouteBookID = "11111111-1111-7111-8111-111111111111"
-	testRouteJobID  = "22222222-2222-7222-8222-222222222222"
+	testRouteBookID  = "11111111-1111-7111-8111-111111111111"
+	testRouteJobID   = "22222222-2222-7222-8222-222222222222"
+	testRouteDraftID = "33333333-3333-7333-8333-333333333333"
 )
 
 func TestServiceCreateJobAcceptsChineseClipboardTextAndUsesPreferenceRetention(t *testing.T) {
@@ -46,9 +47,12 @@ func TestServiceCreateJobAcceptsChineseClipboardTextAndUsesPreferenceRetention(t
 			world := newRecognitionServiceWorld(t, test.retention)
 			text := "支付宝消费通知：星巴克 32.50 元，时间 2026-08-05 09:30"
 			createdAt := time.Now().UTC()
-			response, err := world.service.CreateJob(context.Background(), 1, "book-a", CreateInput{Text: text, MIMEType: "text/csv"})
+			response, err := world.service.CreateJob(context.Background(), 1, "book-a", CreateInput{Source: "clipboard", Text: text, MIMEType: "text/csv"})
 			require.NoError(t, err)
 			require.Equal(t, string(types.FinanceIngestionJobKindRecognition), response.Kind)
+			require.Equal(t, "clipboard", response.Source)
+			require.NotEmpty(t, response.CreatedAt)
+			require.NotEmpty(t, response.UpdatedAt)
 
 			job, err := world.repository.GetJob(context.Background(), 1, "book-a", response.ID)
 			require.NoError(t, err)
@@ -66,6 +70,66 @@ func TestServiceCreateJobAcceptsChineseClipboardTextAndUsesPreferenceRetention(t
 			require.WithinDuration(t, createdAt.Add(test.duration), *object.ExpiresAt, 3*time.Second)
 		})
 	}
+}
+
+func TestServiceListsOnlyRecognitionJobsByStatusesAndLimit(t *testing.T) {
+	world := newRecognitionServiceWorld(t, recognitionservice.RetentionDeleteAfterProcessing)
+	first, err := world.repository.CreateJob(context.Background(), 1, "book-a", financeingestion.CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition, Source: types.FinanceIngestionJobSourceClipboard})
+	require.NoError(t, err)
+	second, err := world.repository.CreateJob(context.Background(), 1, "book-a", financeingestion.CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition, Source: types.FinanceIngestionJobSourceCamera})
+	require.NoError(t, err)
+	_, err = world.repository.CreateJob(context.Background(), 1, "book-a", financeingestion.CreateJobInput{Kind: types.FinanceIngestionJobKindImport})
+	require.NoError(t, err)
+	require.NoError(t, world.db.Model(&types.FinanceIngestionJob{}).Where("public_id = ?", first.PublicID).Updates(map[string]any{"status": types.FinanceIngestionJobStatusFailed, "error_code": "provider_timeout", "error_message": "识别超时"}).Error)
+
+	failed, err := world.service.ListJobs(context.Background(), 1, "book-a", ListJobsRequest{Statuses: []string{"failed"}, Limit: 50})
+	require.NoError(t, err)
+	require.Len(t, failed, 1)
+	require.Equal(t, first.PublicID, failed[0].ID)
+	require.Equal(t, "clipboard", failed[0].Source)
+	require.Equal(t, &JobErrorResponse{Code: "provider_timeout", Message: "识别超时"}, failed[0].Error)
+
+	latest, err := world.service.ListJobs(context.Background(), 1, "book-a", ListJobsRequest{Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, latest, 1)
+	require.Equal(t, second.PublicID, latest[0].ID)
+	_, err = world.service.ListJobs(context.Background(), 1, "book-a", ListJobsRequest{Statuses: []string{"unknown"}, Limit: 20})
+	require.Equal(t, encode.FinanceValidation, encode.AsFinanceError(err).Code)
+	_, err = world.service.ListJobs(context.Background(), 2, "book-a", ListJobsRequest{Limit: 20})
+	require.Equal(t, encode.FinanceForbidden, encode.AsFinanceError(err).Code)
+}
+
+func TestServiceRejectsMismatchedRecognitionSource(t *testing.T) {
+	world := newRecognitionServiceWorld(t, recognitionservice.RetentionDeleteAfterProcessing)
+	_, err := world.service.CreateJob(context.Background(), 1, "book-a", CreateInput{Source: "camera", Text: "消费通知"})
+	require.Equal(t, encode.FinanceValidation, encode.AsFinanceError(err).Code)
+	_, err = world.service.CreateJob(context.Background(), 1, "book-a", CreateInput{Source: "clipboard", MIMEType: "image/png", Data: minimalPNGFixture(t)})
+	require.Equal(t, encode.FinanceValidation, encode.AsFinanceError(err).Code)
+}
+
+func TestServiceAcceptsCameraMIMEParameters(t *testing.T) {
+	world := newRecognitionServiceWorld(t, recognitionservice.RetentionDeleteAfterProcessing)
+
+	created, err := world.service.CreateJob(context.Background(), 1, "book-a", CreateInput{
+		Source:   "camera",
+		MIMEType: "Image/JPEG; charset=binary",
+		Data:     []byte{0xff, 0xd8, 0xff, 0xd9},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, string(types.FinanceIngestionJobSourceCamera), created.Source)
+}
+
+func TestServiceDefaultsRecognitionSourceForLegacyClients(t *testing.T) {
+	world := newRecognitionServiceWorld(t, recognitionservice.RetentionDeleteAfterProcessing)
+
+	clipboard, err := world.service.CreateJob(context.Background(), 1, "book-a", CreateInput{Text: "支付宝消费通知"})
+	require.NoError(t, err)
+	require.Equal(t, string(types.FinanceIngestionJobSourceClipboard), clipboard.Source)
+
+	screenshot, err := world.service.CreateJob(context.Background(), 1, "book-a", CreateInput{MIMEType: "image/png", Data: minimalPNGFixture(t)})
+	require.NoError(t, err)
+	require.Equal(t, string(types.FinanceIngestionJobSourceScreenshot), screenshot.Source)
 }
 
 func TestServiceRejectsUnauthorizedCreateAndCancel(t *testing.T) {
@@ -97,17 +161,19 @@ func TestServiceConfirmUsesSelectedDraftsAndIdempotencyKey(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, leased, 1)
 	selected, err := world.repository.CreateDraft(context.Background(), 1, "book-a", job.PublicID, "worker-1", financeingestion.DraftInput{
+		Kind:             types.FinanceTransactionKindExpense,
 		Merchant:         "咖啡店",
 		AmountFen:        1250,
 		OccurredAt:       &now,
 		AccountPublicID:  "account-a",
-		CategoryPublicID: "",
+		CategoryPublicID: "category-a",
 		ConfidenceBPS:    4200,
 		DuplicateOf:      stringPointer("existing-transaction"),
 		Selected:         true,
 	})
 	require.NoError(t, err)
 	_, err = world.repository.CreateDraft(context.Background(), 1, "book-a", job.PublicID, "worker-1", financeingestion.DraftInput{
+		Kind:             types.FinanceTransactionKindExpense,
 		Merchant:         "另一商户",
 		AmountFen:        900,
 		OccurredAt:       &now,
@@ -130,7 +196,9 @@ func TestServiceConfirmUsesSelectedDraftsAndIdempotencyKey(t *testing.T) {
 	require.Equal(t, first.Transactions, second.Transactions)
 	require.Len(t, world.ledger.created, 1)
 	require.Equal(t, []string{job.PublicID + ":" + selected.PublicID, job.PublicID + ":" + selected.PublicID}, world.ledger.calls)
-	require.Equal(t, "", world.ledger.inputs[job.PublicID+":"+selected.PublicID].CategoryID)
+	require.Equal(t, []bool{false, true}, world.ledger.validationModes)
+	require.Equal(t, "category-a", world.ledger.inputs[job.PublicID+":"+selected.PublicID].CategoryID)
+	require.Equal(t, "expense", world.ledger.inputs[job.PublicID+":"+selected.PublicID].Kind)
 
 	_, err = world.service.Confirm(context.Background(), 2, "book-a", job.PublicID, ConfirmRequest{DraftIDs: []string{selected.PublicID}})
 	financeErr := encode.AsFinanceError(err)
@@ -138,15 +206,79 @@ func TestServiceConfirmUsesSelectedDraftsAndIdempotencyKey(t *testing.T) {
 	require.Len(t, world.ledger.created, 1)
 }
 
-func TestLedgerInputRejectsEmptyAccountButAllowsEmptyCategory(t *testing.T) {
+func TestLedgerInputValidatesFieldsForEveryTransactionKind(t *testing.T) {
 	now := time.Date(2026, 8, 5, 1, 0, 0, 0, time.UTC)
-	input, err := ledgerInput(types.FinanceIngestionDraft{Merchant: "商户", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a"})
-	require.NoError(t, err)
-	require.Equal(t, "", input.CategoryID)
+	tests := []struct {
+		name  string
+		draft types.FinanceIngestionDraft
+	}{
+		{name: "expense", draft: types.FinanceIngestionDraft{Kind: types.FinanceTransactionKindExpense, Merchant: "商户", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a", CategoryPublicID: "category-a"}},
+		{name: "income", draft: types.FinanceIngestionDraft{Kind: types.FinanceTransactionKindIncome, Merchant: "工资", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a", CategoryPublicID: "category-income"}},
+		{name: "refund", draft: types.FinanceIngestionDraft{Kind: types.FinanceTransactionKindRefund, Merchant: "退款", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a", CategoryPublicID: "category-a"}},
+		{name: "transfer", draft: types.FinanceIngestionDraft{Kind: types.FinanceTransactionKindTransfer, Merchant: "转账", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a", DestinationAccountPublicID: "account-b"}},
+		{name: "repayment", draft: types.FinanceIngestionDraft{Kind: types.FinanceTransactionKindRepayment, Merchant: "还款", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a", DestinationAccountPublicID: "account-credit", StatementPublicID: "statement-a"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			input, err := ledgerInput(test.draft)
+			require.NoError(t, err)
+			require.Equal(t, string(test.draft.Kind), input.Kind)
+			require.Equal(t, test.draft.StatementPublicID, input.StatementID)
+		})
+	}
 
-	_, err = ledgerInput(types.FinanceIngestionDraft{Merchant: "商户", AmountFen: 100, OccurredAt: &now})
-	financeErr := encode.AsFinanceError(err)
-	require.Equal(t, encode.FinanceValidation, financeErr.Code)
+	invalid := []types.FinanceIngestionDraft{
+		{Kind: types.FinanceTransactionKindExpense, Merchant: "商户", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a"},
+		{Kind: types.FinanceTransactionKindIncome, Merchant: "工资", AmountFen: 100, OccurredAt: &now, CategoryPublicID: "category-income"},
+		{Kind: types.FinanceTransactionKindRefund, Merchant: "退款", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a"},
+		{Kind: types.FinanceTransactionKindTransfer, Merchant: "转账", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a", DestinationAccountPublicID: "account-a"},
+		{Kind: types.FinanceTransactionKindRepayment, Merchant: "还款", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a"},
+	}
+	for _, draft := range invalid {
+		_, err := ledgerInput(draft)
+		financeErr := encode.AsFinanceError(err)
+		require.Equal(t, encode.FinanceValidation, financeErr.Code)
+	}
+}
+
+func TestServiceConfirmValidatesAllSelectedDraftsBeforeWriting(t *testing.T) {
+	world := newRecognitionServiceWorld(t, recognitionservice.RetentionDeleteAfterProcessing)
+	job, err := world.repository.CreateJob(context.Background(), 1, "book-a", financeingestion.CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition})
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	leased, err := world.repository.LeaseJobsByKind(context.Background(), types.FinanceIngestionJobKindRecognition, "worker-1", now, now.Add(time.Minute), 1)
+	require.NoError(t, err)
+	require.Len(t, leased, 1)
+	_, err = world.repository.CreateDraft(context.Background(), 1, "book-a", job.PublicID, "worker-1", financeingestion.DraftInput{Kind: types.FinanceTransactionKindExpense, Merchant: "有效草稿", AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a", CategoryPublicID: "category-a", Selected: true})
+	require.NoError(t, err)
+	_, err = world.repository.CreateDraft(context.Background(), 1, "book-a", job.PublicID, "worker-1", financeingestion.DraftInput{Kind: types.FinanceTransactionKindExpense, Merchant: "缺分类草稿", AmountFen: 200, OccurredAt: &now, AccountPublicID: "account-a", Selected: true})
+	require.NoError(t, err)
+	require.NoError(t, world.repository.MarkJobNeedsReview(context.Background(), 1, "book-a", job.PublicID, "worker-1", now.Add(30*time.Second)))
+
+	_, err = world.service.Confirm(context.Background(), 1, "book-a", job.PublicID, ConfirmRequest{})
+	require.Equal(t, encode.FinanceValidation, encode.AsFinanceError(err).Code)
+	require.Empty(t, world.ledger.calls)
+	require.Empty(t, world.ledger.validationModes)
+}
+
+func TestServiceRunsBatchLedgerValidationBeforeAnyWrite(t *testing.T) {
+	world := newRecognitionServiceWorld(t, recognitionservice.RetentionDeleteAfterProcessing)
+	job, err := world.repository.CreateJob(context.Background(), 1, "book-a", financeingestion.CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition})
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	_, err = world.repository.LeaseJobsByKind(context.Background(), types.FinanceIngestionJobKindRecognition, "worker-1", now, now.Add(time.Minute), 1)
+	require.NoError(t, err)
+	for _, merchant := range []string{"第一笔", "第二笔"} {
+		_, err = world.repository.CreateDraft(context.Background(), 1, "book-a", job.PublicID, "worker-1", financeingestion.DraftInput{Kind: types.FinanceTransactionKindExpense, Merchant: merchant, AmountFen: 100, OccurredAt: &now, AccountPublicID: "account-a", CategoryPublicID: "category-a", Selected: true})
+		require.NoError(t, err)
+	}
+	require.NoError(t, world.repository.MarkJobNeedsReview(context.Background(), 1, "book-a", job.PublicID, "worker-1", now.Add(30*time.Second)))
+	world.ledger.validationError = encode.NewFinanceError(encode.FinanceValidation, "第二笔分类类型无效")
+
+	_, err = world.service.Confirm(context.Background(), 1, "book-a", job.PublicID, ConfirmRequest{})
+	require.Equal(t, encode.FinanceValidation, encode.AsFinanceError(err).Code)
+	require.Equal(t, []bool{false}, world.ledger.validationModes)
+	require.Empty(t, world.ledger.calls)
 }
 
 func TestServiceDisabledReturnsFeatureUnavailable(t *testing.T) {
@@ -168,6 +300,7 @@ func TestRecognitionHTTPPreservesBookResolverForbidden(t *testing.T) {
 	}{
 		{name: "create", method: http.MethodPost, path: "/books/" + testRouteBookID + "/recognition/jobs", body: `{"text":"消费通知"}`},
 		{name: "get", method: http.MethodGet, path: "/books/" + testRouteBookID + "/recognition/jobs/" + testRouteJobID},
+		{name: "update draft with mini program compatible put", method: http.MethodPut, path: "/books/" + testRouteBookID + "/recognition/jobs/" + testRouteJobID + "/drafts/" + testRouteDraftID, body: `{"version":1}`},
 		{name: "confirm", method: http.MethodPost, path: "/books/" + testRouteBookID + "/recognition/jobs/" + testRouteJobID + "/confirm", body: `{}`},
 	}
 	for _, test := range tests {
@@ -192,7 +325,7 @@ func TestRecognitionHTTPUsesExplicitAccountAndPlainClipboardText(t *testing.T) {
 	world := newRecognitionServiceWorld(t, recognitionservice.RetentionDeleteAfterProcessing)
 	router := mux.NewRouter()
 	RegisterRoutes(router, MakeEndpoints(world.service), withTestAccount(1))
-	request := httptest.NewRequest(http.MethodPost, "/books/"+testRouteBookID+"/recognition/jobs", strings.NewReader(`{"clipboardText":"微信支付：便利店 12.00 元"}`))
+	request := httptest.NewRequest(http.MethodPost, "/books/"+testRouteBookID+"/recognition/jobs", strings.NewReader(`{"source":"clipboard","clipboardText":"微信支付：便利店 12.00 元"}`))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
@@ -209,6 +342,7 @@ func TestRecognitionHTTPUsesExplicitAccountAndPlainClipboardText(t *testing.T) {
 
 	job, err := world.repository.GetJob(context.Background(), 1, testRouteBookID, envelope.Data.ID)
 	require.NoError(t, err)
+	require.Equal(t, types.FinanceIngestionJobSourceClipboard, job.Source)
 	var object types.FinanceIngestionObject
 	require.NoError(t, world.db.Where("storage_key = ?", job.StorageKey).First(&object).Error)
 	require.Equal(t, "text/plain", object.MIMEType)
@@ -218,6 +352,29 @@ func TestRecognitionHTTPUsesExplicitAccountAndPlainClipboardText(t *testing.T) {
 	unauthenticatedResponse := httptest.NewRecorder()
 	unauthenticatedRouter.ServeHTTP(unauthenticatedResponse, httptest.NewRequest(http.MethodGet, "/books/"+testRouteBookID+"/recognition/jobs/"+testRouteJobID, nil))
 	require.Equal(t, http.StatusUnauthorized, unauthenticatedResponse.Code)
+}
+
+func TestRecognitionHTTPListsJobsWithCommaSeparatedStatuses(t *testing.T) {
+	world := newRecognitionServiceWorld(t, recognitionservice.RetentionDeleteAfterProcessing)
+	created, err := world.service.CreateJob(context.Background(), 1, testRouteBookID, CreateInput{Source: "clipboard", Text: "消费通知"})
+	require.NoError(t, err)
+	router := mux.NewRouter()
+	RegisterRoutes(router, MakeEndpoints(world.service), withTestAccount(1))
+	request := httptest.NewRequest(http.MethodGet, "/books/"+testRouteBookID+"/recognition/jobs?statuses=queued,failed&limit=1", nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	require.Equal(t, http.StatusOK, response.Code)
+	var envelope struct {
+		Data []JobSummaryResponse `json:"data"`
+	}
+	require.NoError(t, json.NewDecoder(response.Body).Decode(&envelope))
+	require.Len(t, envelope.Data, 1)
+	require.Equal(t, created.ID, envelope.Data[0].ID)
+	require.Equal(t, "clipboard", envelope.Data[0].Source)
+
+	invalid := httptest.NewRecorder()
+	router.ServeHTTP(invalid, httptest.NewRequest(http.MethodGet, "/books/"+testRouteBookID+"/recognition/jobs?limit=51", nil))
+	require.Equal(t, http.StatusBadRequest, invalid.Code)
 }
 
 func TestRecognitionHTTPAcceptsMultipartReceipt(t *testing.T) {
@@ -371,10 +528,27 @@ func (r fakeRetentionResolver) ResolveOriginalImageRetention(context.Context, ui
 }
 
 type idempotentLedger struct {
-	mu      sync.Mutex
-	created map[string]LedgerTransactionResult
-	inputs  map[string]LedgerTransaction
-	calls   []string
+	mu              sync.Mutex
+	created         map[string]LedgerTransactionResult
+	inputs          map[string]LedgerTransaction
+	calls           []string
+	repaymentCalls  []string
+	validationModes []bool
+	validationError error
+}
+
+func (l *idempotentLedger) ValidateTransactions(_ context.Context, _ uint, _ string, _ []LedgerTransactionValidation, requireExisting bool) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.validationModes = append(l.validationModes, requireExisting)
+	return l.validationError
+}
+
+func (l *idempotentLedger) RecordStatementRepayment(ctx context.Context, accountID uint, bookPublicID, idempotencyKey, bodyHash string, input LedgerTransaction) (*LedgerTransactionResult, error) {
+	l.mu.Lock()
+	l.repaymentCalls = append(l.repaymentCalls, idempotencyKey)
+	l.mu.Unlock()
+	return l.CreateTransaction(ctx, accountID, bookPublicID, idempotencyKey, bodyHash, input)
 }
 
 func (l *idempotentLedger) CreateTransaction(_ context.Context, _ uint, _, idempotencyKey, _ string, input LedgerTransaction) (*LedgerTransactionResult, error) {
@@ -409,6 +583,7 @@ func createRecognitionBaseTables(t *testing.T, db *gorm.DB) {
 		"CREATE TABLE finance_book_members (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL, book_id INTEGER NOT NULL, account_id INTEGER NOT NULL, role TEXT NOT NULL)",
 		"CREATE TABLE finance_accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL UNIQUE, book_id INTEGER NOT NULL)",
 		"CREATE TABLE finance_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL UNIQUE, book_id INTEGER NOT NULL)",
+		"CREATE TABLE finance_credit_card_statements (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL UNIQUE, book_id INTEGER NOT NULL)",
 	}
 	for _, statement := range statements {
 		require.NoError(t, db.Exec(statement).Error)
@@ -421,4 +596,5 @@ func createRecognitionBaseTables(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Exec("INSERT INTO finance_book_members(public_id,book_id,account_id,role) VALUES ('member-route-a',3,1,'owner')").Error)
 	require.NoError(t, db.Exec("INSERT INTO finance_accounts(id,public_id,book_id) VALUES (1,'account-a',1)").Error)
 	require.NoError(t, db.Exec("INSERT INTO finance_categories(id,public_id,book_id) VALUES (1,'category-a',1)").Error)
+	require.NoError(t, db.Exec("INSERT INTO finance_credit_card_statements(id,public_id,book_id) VALUES (1,'statement-a',1)").Error)
 }

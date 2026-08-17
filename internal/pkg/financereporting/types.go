@@ -19,6 +19,7 @@ type Task struct {
 }
 type Transaction struct {
 	ID          string `json:"id"`
+	Kind        string `json:"kind"`
 	Merchant    string `json:"merchant"`
 	Category    string `json:"category"`
 	AmountFen   int64  `json:"amountFen"`

@@ -40,6 +40,12 @@ func (t *tracingService) UpdateAccount(ctx context.Context, id uint, book, accou
 	return t.Service.UpdateAccount(ctx, id, book, accountID, req)
 }
 
+func (t *tracingService) PatchAccount(ctx context.Context, id uint, book, accountID string, req AccountPatchRequest) (res *AccountResponse, err error) {
+	ctx, span := t.tracer.Start(ctx, "financeledger.PatchAccount")
+	defer func() { finishSpan(span, err) }()
+	return t.Service.PatchAccount(ctx, id, book, accountID, req)
+}
+
 func (t *tracingService) ListCategories(ctx context.Context, id uint, book string) (res []CategoryResponse, err error) {
 	ctx, span := t.tracer.Start(ctx, "financeledger.ListCategories")
 	defer func() { finishSpan(span, err) }()

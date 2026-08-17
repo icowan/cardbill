@@ -1,16 +1,24 @@
-import type { Capabilities, RecurringOccurrence, TimelineEvent, Transaction } from '../../core/types'
+import type { Capabilities, RecurringOccurrence, TimelineEvent, Transaction, TransactionKind } from '../../core/types'
 import { formatMoney, formatShortDate } from '../../utils/format'
 
 const app = getApp<IAppOption>()
 type OccurrenceRow = RecurringOccurrence & { scheduledText: string; amountText: string; amountPrefix: string; accountText: string; categoryText: string; statusText: string }
-type CalendarRow = TimelineEvent & { amountText: string; typeText: string }
-type TransactionRow = Transaction & { amountText: string; amountPrefix: string; amountTone: string; dateText: string; statusText: string }
+type CalendarRow = TimelineEvent & { amountText: string; amountPrefix: string; amountTone: string; typeText: string }
+type TransactionRow = Transaction & { amountText: string; amountPrefix: string; amountTone: string; dateText: string; statusText: string; kindText: string }
 const eventTypeNames: Record<string, string> = { transaction: '流水', recurring_occurrence: '周期账', credit_card_statement: '信用卡账单', credit_card_repayment: '信用卡还款', liability: '贷款还款' }
+const transactionKindNames: Record<TransactionKind, string> = { expense: '支出', income: '收入', transfer: '转账', repayment: '还款', refund: '退款' }
 const transactionStatusNames: Record<Transaction['status'], string> = { confirmed: '已确认', pending: '待确认', duplicate: '疑似重复' }
 let transactionRequestSequence = 0
 
 function transactionRow(item: Transaction): TransactionRow {
-  return { ...item, amountText: formatMoney(item.amountFen), amountPrefix: item.kind === 'income' ? '+' : item.kind === 'transfer' ? '' : '-', amountTone: item.kind === 'income' ? 'income' : item.kind === 'transfer' ? 'transfer' : 'expense', dateText: formatShortDate(item.occurredAt), statusText: transactionStatusNames[item.status] }
+  const kind = item.kind || 'expense'
+  return { ...item, kind, amountText: formatMoney(item.amountFen), amountPrefix: kind === 'income' || kind === 'refund' ? '+' : kind === 'expense' ? '-' : '', amountTone: kind === 'income' || kind === 'refund' ? 'income' : kind === 'expense' ? 'expense' : 'transfer', dateText: formatShortDate(item.occurredAt), statusText: transactionStatusNames[item.status], kindText: transactionKindNames[kind] }
+}
+
+function calendarRow(item: TimelineEvent): CalendarRow {
+  const kind = (item.kind || 'expense') as TransactionKind
+  const transaction = item.type === 'transaction' && kind in transactionKindNames
+  return { ...item, amountText: formatMoney(item.amountFen), amountPrefix: transaction ? kind === 'income' || kind === 'refund' ? '+' : kind === 'expense' ? '-' : '' : '', amountTone: transaction ? kind === 'income' || kind === 'refund' ? 'income' : kind === 'expense' ? 'expense' : 'transfer' : 'expense', typeText: transaction ? transactionKindNames[kind] : eventTypeNames[item.type] ?? '资金事件' }
 }
 
 function currentMonth(): string {
@@ -22,6 +30,7 @@ Page({
   data: {
     loading: true,
     error: '',
+    needsLogin: false,
     active: 'all',
     capabilities: null as Capabilities | null,
     tabs: [{ key: 'all', label: '流水' }] as Array<{ key: string; label: string }>,
@@ -43,6 +52,16 @@ Page({
     return result.ok ? result.data : null
   },
   async load() {
+    if (!app.globalData.store?.ready) {
+      try {
+        await app.globalData.runtimeReady
+      } catch (_error) {
+        this.setData({ loading: false, error: '运行时尚未就绪', needsLogin: false })
+        return
+      }
+    }
+    const store = app.globalData.store
+    if (store?.requiresLogin || store?.requiresPrivacyConsent) { this.setData({ loading: false, error: '', needsLogin: true }); return }
     const gateway = app.globalData.gateway
     if (!gateway) { this.setData({ loading: false, error: '运行时尚未就绪' }); return }
     const requestSequence = ++transactionRequestSequence
@@ -75,7 +94,7 @@ Page({
     const result = await gateway.calendar.list(currentMonth())
     if (requestSequence !== transactionRequestSequence) return
     if (!result.ok) { this.setData({ loading: false, error: result.message }); return }
-    this.setData({ loading: false, error: '', items: [], nextCursor: '', occurrences: [], calendarItems: result.data.items.map(item => ({ ...item, amountText: formatMoney(item.amountFen), typeText: eventTypeNames[item.type] ?? '资金事件' })) })
+    this.setData({ loading: false, error: '', items: [], nextCursor: '', occurrences: [], calendarItems: result.data.items.map(calendarRow) })
   },
   switchView(event: WechatMiniprogram.BaseEvent) {
     const active = String(event.currentTarget.dataset.key || 'all')
@@ -84,6 +103,7 @@ Page({
     void this.load()
   },
   retryTransactions() { void this.load() },
+  gotoLogin() { wx.navigateTo({ url: '/auth/pages/login/index' }) },
   async loadMore() {
     const gateway = app.globalData.gateway
     const cursor = this.data.nextCursor

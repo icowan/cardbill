@@ -81,7 +81,7 @@ func (s *service) SafeToSpend(c context.Context, id uint, b string) (*SafeToSpen
 	return &SafeToSpend{AmountFen: amount, Status: status, IncomeFen: baseline.MonthlyIncomeFen, FixedCostsFen: baseline.MonthlyFixedCostsFen, CardRepaymentsFen: openingDue, GoalContributionFen: baseline.MonthlyGoalFen, DaysRemaining: remaining, Explanation: explanation}, nil
 }
 func trans(v financecore.TransactionDTO) Transaction {
-	return Transaction{ID: v.ID, Merchant: v.Merchant, Category: v.Category, AmountFen: v.AmountFen, AccountName: v.AccountName, OccurredAt: v.OccurredAt.UTC().Format(time.RFC3339), Status: v.Status, Note: v.Note}
+	return Transaction{ID: v.ID, Kind: v.Kind, Merchant: v.Merchant, Category: v.Category, AmountFen: v.AmountFen, AccountName: v.AccountName, OccurredAt: v.OccurredAt.UTC().Format(time.RFC3339), Status: v.Status, Note: v.Note}
 }
 
 func taskForGoal(primaryGoal string) (Task, bool) {

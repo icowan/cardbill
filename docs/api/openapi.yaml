@@ -8,7 +8,7 @@ paths:
   /capabilities:
     get:
       operationId: getCapabilities
-      responses: { '200': { $ref: '#/components/responses/Success' } }
+      responses: { '200': { $ref: '#/components/responses/CapabilitiesSuccess' } }
   /session/wechat:
     post:
       operationId: loginWithWechatCode
@@ -110,10 +110,32 @@ paths:
   /books/{bookId}/accounts:
     parameters: [{ $ref: '#/components/parameters/BookId' }]
     get: { security: [{ bearerAuth: [] }], responses: { '200': { $ref: '#/components/responses/Success' } } }
-    post: { security: [{ bearerAuth: [] }], responses: { '200': { $ref: '#/components/responses/Success' } } }
+    post:
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AccountCreate' } } } }
+      responses: { '200': { $ref: '#/components/responses/AccountSuccess' }, '400': { $ref: '#/components/responses/Error' } }
+  /books/{bookId}/accounts/{accountId}:
+    patch:
+      operationId: updateAccount
+      parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/AccountId' }]
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AccountPatch' } } } }
+      responses: { '200': { $ref: '#/components/responses/AccountSuccess' }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+    put:
+      operationId: updateAccountFromMiniProgram
+      description: PUT compatibility alias for WeChat Mini Program clients; semantics are identical to PATCH.
+      parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/AccountId' }]
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AccountPatch' } } } }
+      responses: { '200': { $ref: '#/components/responses/AccountSuccess' }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/accounts/{accountId}/rules:
     patch:
-      parameters: [{ $ref: '#/components/parameters/BookId' }, { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }]
+      parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/AccountId' }]
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { $ref: '#/components/responses/Success' }, '403': { $ref: '#/components/responses/Error' } }
+    put:
+      description: PUT compatibility alias for WeChat Mini Program clients; semantics are identical to PATCH.
+      parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/AccountId' }]
       security: [{ bearerAuth: [] }]
       responses: { '200': { $ref: '#/components/responses/Success' }, '403': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/members:
@@ -181,6 +203,14 @@ paths:
       security: [{ bearerAuth: [] }]
       responses: { '200': { $ref: '#/components/responses/Success' }, '409': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/recognition/jobs:
+    get:
+      operationId: listRecognitionJobs
+      parameters:
+        - { $ref: '#/components/parameters/BookId' }
+        - { name: statuses, in: query, required: false, schema: { type: string }, description: Comma-separated recognition job statuses }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { $ref: '#/components/responses/RecognitionJobListSuccess' }, '400': { $ref: '#/components/responses/Error' } }
     post:
       operationId: createRecognitionJob
       parameters: [{ $ref: '#/components/parameters/BookId' }]
@@ -194,32 +224,43 @@ paths:
             schema:
               type: object
               required: [file]
-              properties: { file: { type: string, format: binary } }
-      responses: { '200': { $ref: '#/components/responses/Success' }, '400': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+              properties:
+                file: { type: string, format: binary }
+                source: { enum: [screenshot, camera] }
+      responses: { '200': { $ref: '#/components/responses/RecognitionJobSuccess' }, '400': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/recognition/jobs/{jobId}:
     get:
       operationId: getRecognitionJob
       parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/JobId' }]
       security: [{ bearerAuth: [] }]
-      responses: { '200': { $ref: '#/components/responses/Success' }, '404': { $ref: '#/components/responses/Error' } }
+      responses: { '200': { $ref: '#/components/responses/RecognitionJobSuccess' }, '404': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/recognition/jobs/{jobId}/cancel:
     post:
       operationId: cancelRecognitionJob
       parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/JobId' }]
       security: [{ bearerAuth: [] }]
-      responses: { '200': { $ref: '#/components/responses/Success' }, '409': { $ref: '#/components/responses/Error' } }
+      responses: { '200': { $ref: '#/components/responses/RecognitionJobSuccess' }, '409': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/recognition/jobs/{jobId}/drafts/{draftId}:
     patch:
       operationId: updateRecognitionDraft
       parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/JobId' }, { $ref: '#/components/parameters/DraftId' }]
       security: [{ bearerAuth: [] }]
-      responses: { '200': { $ref: '#/components/responses/Success' }, '409': { $ref: '#/components/responses/Error' } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RecognitionDraftPatch' } } } }
+      responses: { '200': { $ref: '#/components/responses/RecognitionDraftSuccess' }, '409': { $ref: '#/components/responses/Error' } }
+    put:
+      operationId: updateRecognitionDraftFromMiniProgram
+      description: PUT compatibility alias for WeChat Mini Program clients; semantics are identical to PATCH.
+      parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/JobId' }, { $ref: '#/components/parameters/DraftId' }]
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RecognitionDraftPatch' } } } }
+      responses: { '200': { $ref: '#/components/responses/RecognitionDraftSuccess' }, '409': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/recognition/jobs/{jobId}/confirm:
     post:
       operationId: confirmRecognitionJob
       parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/JobId' }]
       security: [{ bearerAuth: [] }]
-      responses: { '200': { $ref: '#/components/responses/Success' }, '409': { $ref: '#/components/responses/Error' } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RecognitionConfirm' } } } }
+      responses: { '200': { $ref: '#/components/responses/RecognitionConfirmSuccess' }, '409': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/imports:
     post:
       operationId: createImportJob
@@ -277,11 +318,19 @@ paths:
   /books/{bookId}/budgets:
     parameters: [{ $ref: '#/components/parameters/BookId' }]
     get: { security: [{ bearerAuth: [] }], responses: { '200': { $ref: '#/components/responses/Success' } } }
-    put: { security: [{ bearerAuth: [] }], responses: { '200': { $ref: '#/components/responses/Success' } } }
+    put:
+      description: Creates a budget when id is absent. When id is present, only limitFen may change; categoryId and period remain the existing identity.
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BudgetInput' } } } }
+      responses: { '200': { $ref: '#/components/responses/Success' }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/goals:
     parameters: [{ $ref: '#/components/parameters/BookId' }]
     get: { security: [{ bearerAuth: [] }], responses: { '200': { $ref: '#/components/responses/Success' } } }
-    put: { security: [{ bearerAuth: [] }], responses: { '200': { $ref: '#/components/responses/Success' } } }
+    put:
+      description: Creates a savings goal when id is absent and updates that exact goal when id is present. savedFen may explicitly be zero.
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/GoalInput' } } } }
+      responses: { '200': { $ref: '#/components/responses/Success' }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
   /books/{bookId}/statements:
     parameters: [{ $ref: '#/components/parameters/BookId' }]
     get: { security: [{ bearerAuth: [] }], responses: { '200': { $ref: '#/components/responses/Success' } } }
@@ -334,6 +383,7 @@ components:
     ExportId: { name: exportId, in: path, required: true, schema: { type: string, format: uuid } }
     JobId: { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
     DraftId: { name: draftId, in: path, required: true, schema: { type: string, format: uuid } }
+    AccountId: { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
     WechatLogin:
       type: object
@@ -356,9 +406,252 @@ components:
       properties:
         text: { type: string, maxLength: 65536 }
         clipboardText: { type: string, maxLength: 65536 }
+        source: { const: clipboard }
       anyOf:
         - required: [text]
         - required: [clipboardText]
+    RecognitionKind:
+      type: string
+      enum: [expense, income, transfer, repayment, refund]
+    Capabilities:
+      type: object
+      required: [recognition, import, rules, recurring, timeline, privacy, dataExport, pro]
+      properties:
+        recognition:
+          type: object
+          required: [enabled, maxUploadBytes, schemaVersion, supportedKinds]
+          properties:
+            enabled: { type: boolean }
+            maxUploadBytes: { type: integer, format: int64 }
+            schemaVersion: { const: 2 }
+            supportedKinds:
+              type: array
+              items: { $ref: '#/components/schemas/RecognitionKind' }
+            jobInbox: { type: boolean, description: Server-backed recognition job list is available }
+            referenceMatching: { type: boolean, description: Model may select ephemeral account and category references }
+            categorySuggestions: { type: boolean, description: Drafts may contain an explicit new-category suggestion }
+        import:
+          type: object
+          required: [csv, xlsx, pdf]
+          properties:
+            csv: { type: boolean }
+            xlsx: { type: boolean }
+            pdf: { type: boolean }
+        rules: { type: boolean }
+        recurring: { type: boolean }
+        timeline: { type: boolean }
+        privacy: { type: boolean }
+        dataExport: { type: boolean }
+        pro: { type: boolean }
+    RecognitionDraft:
+      type: object
+      required: [id, kind, merchant, amountFen, confidenceBps, confidence, selected, version]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/RecognitionKind' }
+        merchant: { type: string }
+        note: { type: string }
+        amountFen: { type: integer, format: int64, minimum: 1 }
+        occurredAt: { type: string }
+        accountPublicId: { type: string, format: uuid }
+        destinationAccountPublicId: { type: string, format: uuid }
+        categoryPublicId: { type: string, format: uuid }
+        suggestedCategoryName: { type: string, maxLength: 64, description: Read-only suggestion; never creates a category during job confirmation }
+        statementPublicId: { type: string, format: uuid }
+        confidenceBps: { type: integer, minimum: 0, maximum: 10000 }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        duplicateOf: { type: string, format: uuid }
+        selected: { type: boolean }
+        version: { type: integer, format: int64, minimum: 1 }
+    RecognitionJob:
+      type: object
+      required: [id, kind, source, status, progress, attempt, createdAt, updatedAt, drafts]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { const: recognition }
+        source: { enum: [screenshot, camera, clipboard] }
+        status: { enum: [queued, processing, needs_review, completed, failed, cancelled] }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        attempt: { type: integer, minimum: 0 }
+        nextAttemptAt: { type: string, format: date-time }
+        errorCode: { type: string }
+        errorMessage: { type: string }
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        drafts:
+          type: array
+          items: { $ref: '#/components/schemas/RecognitionDraft' }
+    RecognitionJobSummary:
+      type: object
+      required: [id, kind, source, status, progress, attempt, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { const: recognition }
+        source: { enum: [screenshot, camera, clipboard] }
+        status: { enum: [queued, processing, needs_review, completed, failed, cancelled] }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        attempt: { type: integer, minimum: 0 }
+        nextAttemptAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        errorCode: { type: string }
+        errorMessage: { type: string }
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+    Account:
+      type: object
+      required: [id, name, type, institution, balanceFen, lastFour, recognitionAliases, includeInNetWorth, typeEditable]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 64 }
+        type: { enum: [cash, debit, credit, loan] }
+        institution: { type: string, maxLength: 128 }
+        balanceFen: { type: integer, format: int64, description: Current balance after postings }
+        lastFour: { type: string, pattern: '^$|^[0-9]{4}$' }
+        recognitionAliases:
+          type: array
+          maxItems: 10
+          items: { type: string, minLength: 1, maxLength: 32 }
+        includeInNetWorth: { type: boolean }
+        typeEditable: { type: boolean }
+    AccountCreate:
+      type: object
+      required: [name, type, openingBalanceFen]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        type: { enum: [cash, debit, credit, loan] }
+        institution: { type: string, maxLength: 128 }
+        openingBalanceFen: { type: integer, format: int64 }
+        lastFour: { type: string, pattern: '^$|^[0-9]{4}$' }
+        recognitionAliases:
+          type: array
+          maxItems: 10
+          items: { type: string, minLength: 1, maxLength: 32 }
+    AccountPatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        type: { enum: [cash, debit, credit, loan] }
+        institution: { type: string, maxLength: 128 }
+        balanceFen: { type: integer, format: int64, description: Desired current balance; the server recalibrates opening balance without changing history }
+        lastFour: { type: string, pattern: '^$|^[0-9]{4}$' }
+        recognitionAliases:
+          type: array
+          maxItems: 10
+          items: { type: string, minLength: 1, maxLength: 32 }
+        includeInNetWorth: { type: boolean }
+    BudgetInput:
+      oneOf:
+        - { $ref: '#/components/schemas/BudgetCreateInput' }
+        - { $ref: '#/components/schemas/BudgetUpdateInput' }
+    BudgetCreateInput:
+      type: object
+      required: [categoryId, limitFen, period]
+      not: { required: [id] }
+      properties:
+        categoryId: { type: string, format: uuid }
+        category: { type: string }
+        limitFen: { type: integer, format: int64, minimum: 0 }
+        period: { type: string, pattern: '^\d{4}-\d{2}$' }
+    BudgetUpdateInput:
+      type: object
+      required: [id, limitFen]
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid, description: If supplied, must match the existing budget category }
+        category: { type: string, description: If supplied, must match the existing budget category name }
+        limitFen: { type: integer, format: int64, minimum: 0 }
+        period: { type: string, pattern: '^\d{4}-\d{2}$', description: If supplied, must match the existing budget period }
+    GoalInput:
+      type: object
+      required: [name, targetFen, savedFen, dueAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 64 }
+        targetFen: { type: integer, format: int64, minimum: 1 }
+        savedFen: { type: integer, format: int64, minimum: 0 }
+        dueAt: { type: string, format: date-time }
+    RecognitionDraftPatch:
+      type: object
+      properties:
+        version: { type: integer, format: int64, minimum: 1 }
+        kind: { $ref: '#/components/schemas/RecognitionKind' }
+        merchant: { type: string }
+        note: { type: string }
+        amountFen: { type: integer, format: int64, minimum: 1 }
+        occurredAt: { type: string }
+        accountPublicId: { type: string }
+        destinationAccountPublicId: { type: string }
+        categoryPublicId: { type: string }
+        statementPublicId: { type: string }
+        confidenceBps: { type: integer, minimum: 0, maximum: 10000 }
+        duplicateOf: { type: string }
+        selected: { type: boolean }
+    RecognitionConfirm:
+      type: object
+      properties:
+        draftIds:
+          type: array
+          items: { type: string, format: uuid }
+    RecognitionLedgerTransaction:
+      type: object
+      required: [id, merchant, amountFen, occurredAt, status]
+      properties:
+        id: { type: string, format: uuid }
+        merchant: { type: string }
+        amountFen: { type: integer, format: int64, minimum: 1 }
+        occurredAt: { type: string, format: date-time }
+        status: { type: string }
+    RecognitionConfirmResult:
+      type: object
+      required: [job, transactions]
+      properties:
+        job: { $ref: '#/components/schemas/RecognitionJob' }
+        transactions:
+          type: array
+          items: { $ref: '#/components/schemas/RecognitionLedgerTransaction' }
+    SuccessEnvelope:
+      type: object
+      required: [success, code, data, traceId]
+      properties:
+        success: { const: true }
+        code: { const: 200 }
+        data: {}
+        message: { type: string }
+        traceId: { type: string }
+    CapabilitiesEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - { type: object, properties: { data: { $ref: '#/components/schemas/Capabilities' } } }
+    RecognitionJobEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - { type: object, properties: { data: { $ref: '#/components/schemas/RecognitionJob' } } }
+    RecognitionJobListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/RecognitionJobSummary' } } } }
+    AccountEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - { type: object, properties: { data: { $ref: '#/components/schemas/Account' } } }
+    RecognitionDraftEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - { type: object, properties: { data: { $ref: '#/components/schemas/RecognitionDraft' } } }
+    RecognitionConfirmEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - { type: object, properties: { data: { $ref: '#/components/schemas/RecognitionConfirmResult' } } }
     ErrorEnvelope:
       type: object
       required: [success, code, message, errorCode, retryable, traceId]
@@ -371,4 +664,10 @@ components:
         traceId: { type: string }
   responses:
     Success: { description: Successful encode.Response envelope }
+    CapabilitiesSuccess: { description: Capability envelope, content: { application/json: { schema: { $ref: '#/components/schemas/CapabilitiesEnvelope' } } } }
+    RecognitionJobSuccess: { description: Recognition job envelope, content: { application/json: { schema: { $ref: '#/components/schemas/RecognitionJobEnvelope' } } } }
+    RecognitionJobListSuccess: { description: Recognition job summary list envelope, content: { application/json: { schema: { $ref: '#/components/schemas/RecognitionJobListEnvelope' } } } }
+    AccountSuccess: { description: Account envelope, content: { application/json: { schema: { $ref: '#/components/schemas/AccountEnvelope' } } } }
+    RecognitionDraftSuccess: { description: Recognition draft envelope, content: { application/json: { schema: { $ref: '#/components/schemas/RecognitionDraftEnvelope' } } } }
+    RecognitionConfirmSuccess: { description: Recognition confirmation envelope, content: { application/json: { schema: { $ref: '#/components/schemas/RecognitionConfirmEnvelope' } } } }
     Error: { description: Typed FinanceError envelope, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }

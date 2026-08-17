@@ -78,6 +78,43 @@ type Application struct {
 	exportRunner       *financeexportworker.Runner
 }
 
+type recognitionReferenceResolver struct {
+	finance   financecore.Repository
+	recurring financerecurringrepository.Repository
+}
+
+func (r recognitionReferenceResolver) ResolveReferences(ctx context.Context, accountID uint, bookPublicID string) (financerecognitionworker.ReferenceCatalog, error) {
+	accounts, err := r.finance.ListAccounts(ctx, accountID, bookPublicID)
+	if err != nil {
+		return financerecognitionworker.ReferenceCatalog{}, err
+	}
+	categories, err := r.finance.ListCategories(ctx, accountID, bookPublicID)
+	if err != nil {
+		return financerecognitionworker.ReferenceCatalog{}, err
+	}
+	catalog := financerecognitionworker.ReferenceCatalog{
+		Accounts:   make([]financerecognitionworker.ReferenceAccount, 0, len(accounts)),
+		Categories: make([]financerecognitionworker.ReferenceCategory, 0, len(categories)),
+	}
+	for _, account := range accounts {
+		catalog.Accounts = append(catalog.Accounts, financerecognitionworker.ReferenceAccount{
+			PublicID: account.ID, Name: account.Name, Institution: account.Institution, Type: account.Type, LastFour: account.LastFour, Aliases: append([]string(nil), account.RecognitionAliases...),
+		})
+	}
+	for _, category := range categories {
+		catalog.Categories = append(catalog.Categories, financerecognitionworker.ReferenceCategory{PublicID: category.PublicID, Name: category.Name, Kind: category.Kind})
+	}
+	return catalog, nil
+}
+
+func (r recognitionReferenceResolver) MatchMerchantCategory(ctx context.Context, accountID uint, bookPublicID, merchant string) (string, error) {
+	match, err := r.recurring.MatchMerchantCategory(ctx, accountID, bookPublicID, merchant)
+	if err != nil || match == nil {
+		return "", err
+	}
+	return match.CategoryID, nil
+}
+
 func New(ctx context.Context, cfg config.Mingzhang, migrate bool) (*Application, error) {
 	logger := makeLogger(cfg)
 	traceShutdown, err := observability.SetupTracing(ctx, cfg.Tracing)
@@ -205,7 +242,7 @@ func New(ctx context.Context, cfg config.Mingzhang, migrate bool) (*Application,
 			ingestionStorage,
 			bookResolver,
 			provider,
-			recognitionLedgerWriter{ledger: ledgerSvc},
+			recognitionLedgerWriter{ledger: ledgerSvc, repository: repository},
 			financerecognition.WithEnabled(true),
 			financerecognition.WithRetentionResolver(retentionResolver),
 		)))
@@ -221,6 +258,7 @@ func New(ctx context.Context, cfg config.Mingzhang, migrate bool) (*Application,
 			financerecognitionworker.WithMaxAttempts(cfg.Worker.MaxAttempts),
 			financerecognitionworker.WithLogger(logger),
 			financerecognitionworker.WithRetentionResolver(retentionResolver),
+			financerecognitionworker.WithReferenceResolver(recognitionReferenceResolver{finance: repository, recurring: recurringRepository}),
 			financerecognitionworker.WithTracer(otel.Tracer("mingzhang.recognition.worker")),
 		)
 		if err != nil {

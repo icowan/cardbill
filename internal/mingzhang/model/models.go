@@ -92,7 +92,7 @@ type FinanceNotificationSubscription struct {
 	AccountID             uint       `gorm:"column:account_id;not null;index;COMMENT:'用户ID'"`
 	TemplateCode          string     `gorm:"column:template_code;size:64;not null;COMMENT:'模板业务编码'"`
 	Mode                  string     `gorm:"column:mode;size:16;not null;COMMENT:'授权模式:one_time/long_term'"`
-	State                 string     `gorm:"column:state;size:16;not null;COMMENT:'授权状态:authorized/rejected/requires_authorization'"`
+	State                 string     `gorm:"column:state;size:32;not null;COMMENT:'授权状态:authorized/reject/ban/filter/requires_authorization'"`
 	AvailableGrants       int        `gorm:"column:available_grants;not null;COMMENT:'可用一次性授权次数'"`
 	LastAuthorizedAt      *time.Time `gorm:"column:last_authorized_at;COMMENT:'最近授权时间'"`
 	LastSentAt            *time.Time `gorm:"column:last_sent_at;COMMENT:'最近发送时间'"`
@@ -160,16 +160,18 @@ func (FinanceBook) TableName() string    { return "finance_books" }
 func (FinanceBook) TableComment() string { return "明账账本" }
 
 type FinanceAccount struct {
-	ID                uint      `gorm:"column:id;primaryKey;autoIncrement;COMMENT:'内部资金账户ID'"`
-	PublicID          string    `gorm:"column:public_id;size:36;uniqueIndex;not null;COMMENT:'公开UUIDv7标识'"`
-	BookID            uint      `gorm:"column:book_id;not null;index;COMMENT:'账本ID'"`
-	Name              string    `gorm:"column:name;size:64;not null;COMMENT:'账户名称'"`
-	Type              string    `gorm:"column:type;size:16;not null;COMMENT:'账户类型'"`
-	Institution       string    `gorm:"column:institution;size:128;not null;COMMENT:'金融机构'"`
-	IncludeInNetWorth bool      `gorm:"column:include_in_net_worth;not null;default:true;COMMENT:'是否计入账本净资产'"`
-	OpeningBalanceFen int64     `gorm:"column:opening_balance_fen;not null;COMMENT:'期初余额分'"`
-	CreatedAt         time.Time `gorm:"column:created_at;not null;COMMENT:'创建时间'"`
-	UpdatedAt         time.Time `gorm:"column:updated_at;not null;COMMENT:'更新时间'"`
+	ID                 uint      `gorm:"column:id;primaryKey;autoIncrement;COMMENT:'内部资金账户ID'"`
+	PublicID           string    `gorm:"column:public_id;size:36;uniqueIndex;not null;COMMENT:'公开UUIDv7标识'"`
+	BookID             uint      `gorm:"column:book_id;not null;index;COMMENT:'账本ID'"`
+	Name               string    `gorm:"column:name;size:64;not null;COMMENT:'账户名称'"`
+	Type               string    `gorm:"column:type;size:16;not null;COMMENT:'账户类型'"`
+	Institution        string    `gorm:"column:institution;size:128;not null;COMMENT:'金融机构'"`
+	LastFour           string    `gorm:"column:last_four;size:4;not null;default:'';COMMENT:'支付账户末四位，可为空'"`
+	RecognitionAliases string    `gorm:"column:recognition_aliases;type:text;not null;default:'[]';COMMENT:'识别支付账户使用的别名JSON数组'"`
+	IncludeInNetWorth  bool      `gorm:"column:include_in_net_worth;not null;default:true;COMMENT:'是否计入账本净资产'"`
+	OpeningBalanceFen  int64     `gorm:"column:opening_balance_fen;not null;COMMENT:'期初余额分'"`
+	CreatedAt          time.Time `gorm:"column:created_at;not null;COMMENT:'创建时间'"`
+	UpdatedAt          time.Time `gorm:"column:updated_at;not null;COMMENT:'更新时间'"`
 }
 
 func (FinanceAccount) TableName() string    { return "finance_accounts" }
@@ -193,7 +195,7 @@ type FinanceTransaction struct {
 	BookID                uint           `gorm:"column:book_id;not null;index;COMMENT:'账本ID'"`
 	Merchant              string         `gorm:"column:merchant;size:128;not null;COMMENT:'商户或摘要'"`
 	Note                  string         `gorm:"column:note;size:512;not null;COMMENT:'交易备注'"`
-	Kind                  string         `gorm:"column:kind;size:16;not null;COMMENT:'交易类型'"`
+	Kind                  string         `gorm:"column:kind;size:16;not null;COMMENT:'交易类型:expense-支出,income-收入,transfer-转账,repayment-还款,refund-退款'"`
 	Status                string         `gorm:"column:status;size:16;not null;COMMENT:'交易状态'"`
 	AmountFen             int64          `gorm:"column:amount_fen;not null;COMMENT:'正整数金额分'"`
 	SourceAccountID       uint           `gorm:"column:source_account_id;not null;COMMENT:'来源资金账户ID'"`

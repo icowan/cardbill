@@ -1,9 +1,10 @@
-import type { Category, Transaction } from '../../../core/types'
+import type { Category, Transaction, TransactionKind } from '../../../core/types'
 import { formatMoney, formatShortDate } from '../../../utils/format'
 
 const app = getApp<IAppOption>()
 type RecycleRow = Transaction & { amountText: string; dateText: string }
 const statusNames: Record<Transaction['status'], string> = { confirmed: '已确认', pending: '待确认', duplicate: '疑似重复' }
+const kindNames: Record<TransactionKind, string> = { expense: '支出', income: '收入', transfer: '转账', repayment: '还款', refund: '退款' }
 
 Page({
   data: {
@@ -15,6 +16,7 @@ Page({
     amountPrefix: '-',
     amountTone: 'expense',
     statusText: '',
+    kindText: '',
     dateText: '',
     filter: '全部',
     filterOptions: ['全部', '餐饮', '交通', '居住', '待确认', '疑似重复'],
@@ -41,10 +43,11 @@ Page({
     const [result, categoriesResult] = await Promise.all([gateway.transactions.get(id), gateway.categories.list()])
     if (!result.ok || !categoriesResult.ok) { this.setData({ loading: false, error: !result.ok ? result.message : categoriesResult.ok ? '' : categoriesResult.message }); return }
     const kind = result.data.kind || 'expense'
-    const categoryRequired = kind === 'expense' || kind === 'income'
-    const categories = categoriesResult.data.filter(item => item.kind === kind)
+    const categoryRequired = kind === 'expense' || kind === 'income' || kind === 'refund'
+    const categoryKind = kind === 'refund' ? 'expense' : kind
+    const categories = categoriesResult.data.filter(item => item.kind === categoryKind)
     const selectedIndex = categories.findIndex(item => item.id === result.data.categoryId || item.name === result.data.category)
-    this.setData({ loading: false, transaction: result.data, amountText: formatMoney(result.data.amountFen), amountPrefix: kind === 'income' ? '+' : kind === 'transfer' ? '' : '-', amountTone: kind === 'income' ? 'income' : kind === 'transfer' ? 'transfer' : 'expense', statusText: statusNames[result.data.status], dateText: formatShortDate(result.data.occurredAt), categoryRequired, categories, categoryOptions: [...categories.map(item => item.name), '新增分类…'], categoryIndex: selectedIndex >= 0 ? selectedIndex : categories.length, addingCategory: categoryRequired && selectedIndex < 0, categoryName: categoryRequired && selectedIndex < 0 ? result.data.category : '' })
+    this.setData({ loading: false, transaction: { ...result.data, kind }, amountText: formatMoney(result.data.amountFen), amountPrefix: kind === 'income' || kind === 'refund' ? '+' : kind === 'expense' ? '-' : '', amountTone: kind === 'income' || kind === 'refund' ? 'income' : kind === 'expense' ? 'expense' : 'transfer', statusText: statusNames[result.data.status], kindText: kindNames[kind], dateText: formatShortDate(result.data.occurredAt), categoryRequired, categories, categoryOptions: [...categories.map(item => item.name), '新增分类…'], categoryIndex: selectedIndex >= 0 ? selectedIndex : categories.length, addingCategory: categoryRequired && selectedIndex < 0, categoryName: categoryRequired && selectedIndex < 0 ? result.data.category : '' })
   },
   async loadRecycle() {
     const gateway = app.globalData.gateway
@@ -68,7 +71,7 @@ Page({
     if (this.data.categoryRequired && this.data.addingCategory) {
       const name = this.data.categoryName.trim()
       if (!name) { this.setData({ saving: false }); wx.showToast({ title: '请输入分类名称', icon: 'none' }); return }
-      const created = await gateway.categories.create({ name, kind: transaction.kind || 'expense' })
+      const created = await gateway.categories.create({ name, kind: transaction.kind === 'income' ? 'income' : 'expense' })
       if (!created.ok) { this.setData({ saving: false }); wx.showToast({ title: created.message, icon: 'none' }); return }
       category = created.data
     }

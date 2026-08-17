@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/icowan/cardbill/internal/encode"
@@ -54,6 +56,7 @@ type Repository interface {
 	ListAccounts(ctx context.Context, accountID uint, bookPublicID string) ([]AccountBalance, error)
 	CreateAccount(ctx context.Context, accountID uint, bookPublicID string, input AccountInput) (*AccountBalance, error)
 	UpdateAccount(ctx context.Context, accountID uint, bookPublicID, publicID string, includeInNetWorth bool) (*AccountBalance, error)
+	UpdateAccountDetails(ctx context.Context, accountID uint, bookPublicID, publicID string, input AccountPatchInput) (*AccountBalance, error)
 	ListCategories(ctx context.Context, accountID uint, bookPublicID string) ([]model.FinanceCategory, error)
 	CreateCategory(ctx context.Context, accountID uint, bookPublicID string, input CategoryInput) (*model.FinanceCategory, error)
 	CreateTransaction(ctx context.Context, accountID uint, bookPublicID, idempotencyKey, bodyHash string, input TransactionInput) (*TransactionDTO, error)
@@ -67,6 +70,7 @@ type Repository interface {
 	SaveBaseline(ctx context.Context, accountID uint, bookPublicID string, income, fixed, goal int64) (*model.FinanceCashflowBaseline, error)
 	ListBudgets(ctx context.Context, accountID uint, bookPublicID string) ([]BudgetDTO, error)
 	SaveBudget(ctx context.Context, accountID uint, bookPublicID string, input BudgetInput) (*BudgetDTO, error)
+	UpdateBudget(ctx context.Context, accountID uint, bookPublicID, publicID string, input BudgetUpdateInput) (*BudgetDTO, error)
 	ListGoals(ctx context.Context, accountID uint, bookPublicID string) ([]model.FinanceSavingsGoal, error)
 	SaveGoal(ctx context.Context, accountID uint, bookPublicID string, input GoalInput) (*model.FinanceSavingsGoal, error)
 	ListStatements(ctx context.Context, accountID uint, bookPublicID string) ([]model.FinanceCreditCardStatement, error)
@@ -76,6 +80,8 @@ type Repository interface {
 	DeleteLiability(ctx context.Context, accountID uint, bookPublicID, publicID string) error
 	SaveStatement(ctx context.Context, accountID uint, bookPublicID string, input StatementInput) (*model.FinanceCreditCardStatement, error)
 	RecordRepayment(ctx context.Context, accountID uint, bookPublicID, statementPublicID string, amount int64, occurredAt time.Time) (*model.FinanceCreditCardStatement, error)
+	ValidateRecognitionTransactions(ctx context.Context, accountID uint, bookPublicID string, inputs []RecognitionTransactionInput, requireExisting bool) error
+	RecordRecognitionRepayment(ctx context.Context, accountID uint, bookPublicID string, input RecognitionRepaymentInput) (*TransactionDTO, error)
 	Report(ctx context.Context, accountID uint, bookPublicID string, from, to time.Time) (*ReportData, error)
 	GetReportAction(ctx context.Context, accountID uint, bookPublicID, weekStart string) (string, error)
 	SaveReportAction(ctx context.Context, accountID uint, bookPublicID, weekStart, action string) error
@@ -86,12 +92,24 @@ type Repository interface {
 type AccountInput struct {
 	Name, Type, Institution string
 	OpeningBalanceFen       int64
+	LastFour                string
+	RecognitionAliases      []string
+}
+type AccountPatchInput struct {
+	Name               *string
+	Type               *string
+	Institution        *string
+	BalanceFen         *int64
+	LastFour           *string
+	RecognitionAliases *[]string
+	IncludeInNetWorth  *bool
 }
 type AccountBalance struct {
-	InternalID                  uint
-	ID, Name, Type, Institution string
-	IncludeInNetWorth           bool
-	BalanceFen                  int64
+	InternalID                            uint
+	ID, Name, Type, Institution, LastFour string
+	RecognitionAliases                    []string
+	IncludeInNetWorth, TypeEditable       bool
+	BalanceFen                            int64
 }
 type TransactionInput struct {
 	Merchant, Note, Kind, SourceAccountID, DestinationAccountID, CategoryID string
@@ -123,6 +141,10 @@ type BudgetDTO struct {
 	ID, CategoryID, Category, Period string
 	LimitFen, SpentFen               int64
 }
+type BudgetUpdateInput struct {
+	CategoryID, Category, Period string
+	LimitFen                     int64
+}
 type GoalInput struct {
 	ID, Name            string
 	TargetFen, SavedFen int64
@@ -132,6 +154,24 @@ type StatementInput struct {
 	ID, AccountID, Period      string
 	DueAt                      time.Time
 	OpeningAmountFen, TotalFen int64
+}
+type RecognitionRepaymentInput struct {
+	StatementPublicID    string
+	SourceAccountID      string
+	DestinationAccountID string
+	IdempotencyKey       string
+	BodyHash             string
+	Merchant             string
+	Note                 string
+	AmountFen            int64
+	OccurredAt           time.Time
+}
+
+type RecognitionTransactionInput struct {
+	TransactionInput
+	StatementPublicID string
+	IdempotencyKey    string
+	BodyHash          string
 }
 type LiabilityInput struct {
 	ID, Name                      string
@@ -525,19 +565,23 @@ func (r *repository) ListAccounts(ctx context.Context, accountID uint, bookPubli
 		return nil, err
 	}
 	type row struct {
-		ID                                uint
-		PublicID, Name, Type, Institution string
-		IncludeInNetWorth                 bool
-		OpeningBalanceFen, Delta          int64
+		ID                                                       uint
+		PublicID, Name, Type, Institution, LastFour, AliasesJSON string
+		IncludeInNetWorth, TypeEditable                          bool
+		OpeningBalanceFen, Delta                                 int64
 	}
 	var rows []row
-	err = r.db.WithContext(ctx).Raw(`SELECT a.id,a.public_id,a.name,a.type,a.institution,a.include_in_net_worth,a.opening_balance_fen,COALESCE(SUM(CASE WHEN p.side='debit' THEN p.amount_fen ELSE -p.amount_fen END),0) delta FROM finance_accounts a LEFT JOIN finance_current_postings p ON p.account_id=a.id WHERE a.book_id=? GROUP BY a.id,a.public_id,a.name,a.type,a.institution,a.include_in_net_worth,a.opening_balance_fen ORDER BY a.id`, book.ID).Scan(&rows).Error
+	err = r.db.WithContext(ctx).Raw(`SELECT a.id,a.public_id,a.name,a.type,a.institution,a.last_four,a.recognition_aliases aliases_json,a.include_in_net_worth,a.opening_balance_fen,COALESCE(SUM(CASE WHEN p.side='debit' THEN p.amount_fen ELSE -p.amount_fen END),0) delta,(NOT EXISTS (SELECT 1 FROM finance_journal_lines jl WHERE jl.account_id=a.id) AND NOT EXISTS (SELECT 1 FROM finance_credit_card_statements cs WHERE cs.account_id=a.id) AND NOT EXISTS (SELECT 1 FROM finance_recurring_rules rr WHERE rr.account_id=a.id)) type_editable FROM finance_accounts a LEFT JOIN finance_current_postings p ON p.account_id=a.id WHERE a.book_id=? GROUP BY a.id,a.public_id,a.name,a.type,a.institution,a.last_four,a.recognition_aliases,a.include_in_net_worth,a.opening_balance_fen ORDER BY a.id`, book.ID).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
 	out := make([]AccountBalance, 0, len(rows))
 	for _, v := range rows {
-		out = append(out, AccountBalance{InternalID: v.ID, ID: v.PublicID, Name: v.Name, Type: v.Type, Institution: v.Institution, IncludeInNetWorth: v.IncludeInNetWorth, BalanceFen: v.OpeningBalanceFen + v.Delta})
+		aliases := []string{}
+		if err := json.Unmarshal([]byte(v.AliasesJSON), &aliases); err != nil {
+			return nil, fmt.Errorf("decode account recognition aliases: %w", err)
+		}
+		out = append(out, AccountBalance{InternalID: v.ID, ID: v.PublicID, Name: v.Name, Type: v.Type, Institution: v.Institution, LastFour: v.LastFour, RecognitionAliases: aliases, IncludeInNetWorth: v.IncludeInNetWorth, TypeEditable: v.TypeEditable, BalanceFen: v.OpeningBalanceFen + v.Delta})
 	}
 	return out, nil
 }
@@ -546,33 +590,159 @@ func (r *repository) CreateAccount(ctx context.Context, accountID uint, bookPubl
 	if err != nil {
 		return nil, err
 	}
-	if input.Name == "" || !map[string]bool{"cash": true, "debit": true, "credit": true, "loan": true}[input.Type] {
-		return nil, encode.NewFinanceError(encode.FinanceValidation, "账户名称或类型无效")
+	name := strings.TrimSpace(input.Name)
+	institution := strings.TrimSpace(input.Institution)
+	lastFour, aliases, aliasesJSON, err := validateAccountRecognitionMetadata(input.LastFour, input.RecognitionAliases)
+	if err != nil || name == "" || len([]rune(name)) > 64 || len([]rune(institution)) > 128 || !validFinanceAccountType(input.Type) {
+		return nil, encode.NewFinanceError(encode.FinanceValidation, "账户资料无效")
 	}
 	now := time.Now().UTC()
-	v := model.FinanceAccount{PublicID: newPublicID(), BookID: book.ID, Name: input.Name, Type: input.Type, Institution: input.Institution, IncludeInNetWorth: true, OpeningBalanceFen: input.OpeningBalanceFen, CreatedAt: now, UpdatedAt: now}
+	v := model.FinanceAccount{PublicID: newPublicID(), BookID: book.ID, Name: name, Type: input.Type, Institution: institution, LastFour: lastFour, RecognitionAliases: aliasesJSON, IncludeInNetWorth: true, OpeningBalanceFen: input.OpeningBalanceFen, CreatedAt: now, UpdatedAt: now}
 	if err := r.db.WithContext(ctx).Create(&v).Error; err != nil {
 		return nil, err
 	}
-	return &AccountBalance{InternalID: v.ID, ID: v.PublicID, Name: v.Name, Type: v.Type, Institution: v.Institution, IncludeInNetWorth: v.IncludeInNetWorth, BalanceFen: v.OpeningBalanceFen}, nil
+	return &AccountBalance{InternalID: v.ID, ID: v.PublicID, Name: v.Name, Type: v.Type, Institution: v.Institution, LastFour: lastFour, RecognitionAliases: aliases, IncludeInNetWorth: v.IncludeInNetWorth, TypeEditable: true, BalanceFen: v.OpeningBalanceFen}, nil
 }
 func (r *repository) UpdateAccount(ctx context.Context, accountID uint, bookPublicID, publicID string, includeInNetWorth bool) (*AccountBalance, error) {
+	return r.UpdateAccountDetails(ctx, accountID, bookPublicID, publicID, AccountPatchInput{IncludeInNetWorth: &includeInNetWorth})
+}
+
+var accountLastFourPattern = regexp.MustCompile(`^[0-9]{4}$`)
+
+func validFinanceAccountType(value string) bool {
+	return map[string]bool{"cash": true, "debit": true, "credit": true, "loan": true}[value]
+}
+
+func containsPotentialFullAccountNumber(value string) bool {
+	digits := 0
+	for _, char := range value {
+		if unicode.IsDigit(char) {
+			digits++
+			if digits >= 8 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func validateAccountRecognitionMetadata(lastFour string, aliases []string) (string, []string, string, error) {
+	lastFour = strings.TrimSpace(lastFour)
+	if lastFour != "" && !accountLastFourPattern.MatchString(lastFour) {
+		return "", nil, "", encode.NewFinanceError(encode.FinanceValidation, "账户尾号必须是四位数字")
+	}
+	if len(aliases) > 10 {
+		return "", nil, "", encode.NewFinanceError(encode.FinanceValidation, "账户识别别名不能超过 10 个")
+	}
+	normalized := make([]string, 0, len(aliases))
+	seen := map[string]bool{}
+	for _, value := range aliases {
+		alias := strings.TrimSpace(value)
+		if alias == "" {
+			continue
+		}
+		if len([]rune(alias)) > 32 || containsPotentialFullAccountNumber(alias) {
+			return "", nil, "", encode.NewFinanceError(encode.FinanceValidation, "账户识别别名无效")
+		}
+		key := strings.ToLower(alias)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		normalized = append(normalized, alias)
+	}
+	encoded, err := json.Marshal(normalized)
+	if err != nil {
+		return "", nil, "", err
+	}
+	return lastFour, normalized, string(encoded), nil
+}
+
+func (r *repository) UpdateAccountDetails(ctx context.Context, accountID uint, bookPublicID, publicID string, input AccountPatchInput) (*AccountBalance, error) {
 	book, err := r.GetWritableBook(ctx, accountID, bookPublicID)
 	if err != nil {
 		return nil, err
 	}
-	var account model.FinanceAccount
-	err = r.db.WithContext(ctx).Where("book_id=? AND public_id=?", book.ID, publicID).First(&account).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, notFound("账户不存在")
+	publicID = strings.TrimSpace(publicID)
+	if publicID == "" {
+		return nil, encode.NewFinanceError(encode.FinanceValidation, "账户参数无效")
 	}
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var account model.FinanceAccount
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("book_id=? AND public_id=?", book.ID, publicID).First(&account).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return notFound("账户不存在")
+		}
+		if err != nil {
+			return err
+		}
+		updates := map[string]any{}
+		if input.Name != nil {
+			value := strings.TrimSpace(*input.Name)
+			if value == "" || len([]rune(value)) > 64 {
+				return encode.NewFinanceError(encode.FinanceValidation, "账户名称无效")
+			}
+			updates["name"] = value
+		}
+		if input.Institution != nil {
+			value := strings.TrimSpace(*input.Institution)
+			if len([]rune(value)) > 128 {
+				return encode.NewFinanceError(encode.FinanceValidation, "金融机构名称无效")
+			}
+			updates["institution"] = value
+		}
+		if input.Type != nil {
+			value := strings.TrimSpace(*input.Type)
+			if !validFinanceAccountType(value) {
+				return encode.NewFinanceError(encode.FinanceValidation, "账户类型无效")
+			}
+			if value != account.Type {
+				var dependencies int64
+				if err := tx.Raw(`SELECT (SELECT COUNT(1) FROM finance_journal_lines WHERE account_id=?) + (SELECT COUNT(1) FROM finance_credit_card_statements WHERE account_id=?) + (SELECT COUNT(1) FROM finance_recurring_rules WHERE account_id=?)`, account.ID, account.ID, account.ID).Scan(&dependencies).Error; err != nil {
+					return err
+				}
+				if dependencies != 0 {
+					return conflict("已有流水、账单或周期规则的账户不能更改类型")
+				}
+				updates["type"] = value
+			}
+		}
+		if input.LastFour != nil || input.RecognitionAliases != nil {
+			lastFour := account.LastFour
+			aliases := []string{}
+			if err := json.Unmarshal([]byte(account.RecognitionAliases), &aliases); err != nil {
+				return fmt.Errorf("decode account recognition aliases: %w", err)
+			}
+			if input.LastFour != nil {
+				lastFour = *input.LastFour
+			}
+			if input.RecognitionAliases != nil {
+				aliases = *input.RecognitionAliases
+			}
+			lastFour, _, encoded, err := validateAccountRecognitionMetadata(lastFour, aliases)
+			if err != nil {
+				return err
+			}
+			updates["last_four"] = lastFour
+			updates["recognition_aliases"] = encoded
+		}
+		if input.IncludeInNetWorth != nil {
+			updates["include_in_net_worth"] = *input.IncludeInNetWorth
+		}
+		if input.BalanceFen != nil {
+			var delta int64
+			if err := tx.Raw(`SELECT COALESCE(SUM(CASE WHEN side='debit' THEN amount_fen ELSE -amount_fen END),0) FROM finance_current_postings WHERE account_id=?`, account.ID).Scan(&delta).Error; err != nil {
+				return err
+			}
+			updates["opening_balance_fen"] = *input.BalanceFen - delta
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		updates["updated_at"] = time.Now().UTC()
+		return tx.Model(&account).Updates(updates).Error
+	})
 	if err != nil {
-		return nil, err
-	}
-	if err := r.db.WithContext(ctx).Model(&account).Updates(map[string]any{
-		"include_in_net_worth": includeInNetWorth,
-		"updated_at":           time.Now().UTC(),
-	}).Error; err != nil {
 		return nil, err
 	}
 	accounts, err := r.ListAccounts(ctx, accountID, bookPublicID)
@@ -643,20 +813,43 @@ func (r *repository) resolveTransactionRefs(ctx context.Context, bookID uint, in
 		}
 		cat = &v
 	}
+	if dst != nil && dst.ID == src.ID {
+		return src, nil, nil, encode.NewFinanceError(encode.FinanceValidation, "来源账户和目标账户不能相同")
+	}
+	if cat != nil {
+		expectedKind := input.Kind
+		if input.Kind == "refund" {
+			expectedKind = "expense"
+		}
+		if (input.Kind == "expense" || input.Kind == "income" || input.Kind == "refund") && cat.Kind != expectedKind {
+			return src, dst, nil, encode.NewFinanceError(encode.FinanceValidation, "分类类型与交易类型不匹配")
+		}
+	}
+	if input.Kind == "repayment" {
+		if src.Type != "cash" && src.Type != "debit" {
+			return src, dst, cat, encode.NewFinanceError(encode.FinanceValidation, "还款来源必须是现金或储蓄账户")
+		}
+		if dst == nil || (dst.Type != "credit" && dst.Type != "loan") {
+			return src, dst, cat, encode.NewFinanceError(encode.FinanceValidation, "还款目标必须是信用卡或贷款账户")
+		}
+	}
 	return src, dst, cat, nil
 }
 func validateTransaction(input TransactionInput) error {
 	if input.AmountFen <= 0 || input.Merchant == "" || input.OccurredAt.IsZero() {
 		return encode.NewFinanceError(encode.FinanceValidation, "金额、摘要和发生时间不能为空")
 	}
-	if !map[string]bool{"expense": true, "income": true, "transfer": true, "repayment": true}[input.Kind] {
+	if !map[string]bool{"expense": true, "income": true, "transfer": true, "repayment": true, "refund": true}[input.Kind] {
 		return encode.NewFinanceError(encode.FinanceValidation, "交易类型无效")
 	}
 	if (input.Kind == "transfer" || input.Kind == "repayment") && input.DestinationAccountID == "" {
 		return encode.NewFinanceError(encode.FinanceValidation, "转账和还款需要目标账户")
 	}
-	if (input.Kind == "expense" || input.Kind == "income") && input.CategoryID == "" {
+	if (input.Kind == "expense" || input.Kind == "income" || input.Kind == "refund") && input.CategoryID == "" {
 		return encode.NewFinanceError(encode.FinanceValidation, "收支交易需要分类")
+	}
+	if input.DestinationAccountID != "" && input.SourceAccountID == input.DestinationAccountID {
+		return encode.NewFinanceError(encode.FinanceValidation, "来源账户和目标账户不能相同")
 	}
 	return nil
 }
@@ -766,6 +959,8 @@ func buildLines(entryID uint, src model.FinanceAccount, dst *model.FinanceAccoun
 	case "expense":
 		return []model.FinanceJournalLine{line(nil, &cat.ID, "debit"), line(&src.ID, nil, "credit")}, nil
 	case "income":
+		return []model.FinanceJournalLine{line(&src.ID, nil, "debit"), line(nil, &cat.ID, "credit")}, nil
+	case "refund":
 		return []model.FinanceJournalLine{line(&src.ID, nil, "debit"), line(nil, &cat.ID, "credit")}, nil
 	case "transfer", "repayment":
 		return []model.FinanceJournalLine{line(&dst.ID, nil, "debit"), line(&src.ID, nil, "credit")}, nil
@@ -1049,7 +1244,7 @@ func (r *repository) ListBudgets(ctx context.Context, accountID uint, bookPublic
 		LimitFen, SpentFen                     int64
 	}
 	var rows []row
-	err = r.db.WithContext(ctx).Raw(`SELECT b.public_id,c.public_id category_id,c.name category,b.period,b.limit_fen,COALESCE(SUM(CASE WHEN p.side='debit' THEN p.amount_fen ELSE -p.amount_fen END),0) spent_fen FROM finance_budgets b JOIN finance_categories c ON c.id=b.category_id LEFT JOIN finance_current_postings p ON p.category_id=c.id AND p.kind='expense' AND substr(CAST(p.occurred_at AS TEXT),1,7)=b.period WHERE b.book_id=? GROUP BY b.id,b.public_id,c.public_id,c.name,b.period,b.limit_fen ORDER BY b.period DESC,c.name`, book.ID).Scan(&rows).Error
+	err = r.db.WithContext(ctx).Raw(`SELECT b.public_id,c.public_id category_id,c.name category,b.period,b.limit_fen,COALESCE(SUM(CASE WHEN p.side='debit' THEN p.amount_fen ELSE -p.amount_fen END),0) spent_fen FROM finance_budgets b JOIN finance_categories c ON c.id=b.category_id LEFT JOIN finance_current_postings p ON p.category_id=c.id AND p.kind IN ('expense','refund') AND substr(CAST(p.occurred_at AS TEXT),1,7)=b.period WHERE b.book_id=? GROUP BY b.id,b.public_id,c.public_id,c.name,b.period,b.limit_fen ORDER BY b.period DESC,c.name`, book.ID).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -1060,7 +1255,10 @@ func (r *repository) ListBudgets(ctx context.Context, accountID uint, bookPublic
 	return out, nil
 }
 func (r *repository) SaveBudget(ctx context.Context, accountID uint, bookPublicID string, input BudgetInput) (*BudgetDTO, error) {
-	if input.LimitFen < 0 || len(input.Period) != 7 {
+	if input.ID != "" {
+		return r.UpdateBudget(ctx, accountID, bookPublicID, input.ID, BudgetUpdateInput{CategoryID: input.CategoryID, Category: input.Category, Period: input.Period, LimitFen: input.LimitFen})
+	}
+	if input.LimitFen < 0 || !validBudgetPeriod(input.Period) {
 		return nil, encode.NewFinanceError(encode.FinanceValidation, "预算金额或周期无效")
 	}
 	book, err := r.GetWritableBook(ctx, accountID, bookPublicID)
@@ -1080,10 +1278,7 @@ func (r *repository) SaveBudget(ctx context.Context, accountID uint, bookPublicI
 		return nil, err
 	}
 	now := time.Now().UTC()
-	v := model.FinanceBudget{PublicID: input.ID, BookID: book.ID, CategoryID: c.ID, LimitFen: input.LimitFen, Period: input.Period, CreatedAt: now, UpdatedAt: now}
-	if v.PublicID == "" {
-		v.PublicID = newPublicID()
-	}
+	v := model.FinanceBudget{PublicID: newPublicID(), BookID: book.ID, CategoryID: c.ID, LimitFen: input.LimitFen, Period: input.Period, CreatedAt: now, UpdatedAt: now}
 	if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "book_id"}, {Name: "category_id"}, {Name: "period"}},
 		DoUpdates: clause.Assignments(map[string]any{"limit_fen": input.LimitFen, "updated_at": now}),
@@ -1094,6 +1289,57 @@ func (r *repository) SaveBudget(ctx context.Context, accountID uint, bookPublicI
 		return nil, err
 	}
 	return &BudgetDTO{ID: v.PublicID, CategoryID: c.PublicID, Category: c.Name, Period: v.Period, LimitFen: v.LimitFen}, nil
+}
+
+func validBudgetPeriod(period string) bool {
+	_, err := time.Parse("2006-01", period)
+	return err == nil
+}
+
+func (r *repository) UpdateBudget(ctx context.Context, accountID uint, bookPublicID, publicID string, input BudgetUpdateInput) (*BudgetDTO, error) {
+	if input.LimitFen < 0 || strings.TrimSpace(publicID) == "" {
+		return nil, encode.NewFinanceError(encode.FinanceValidation, "预算参数无效")
+	}
+	book, err := r.GetWritableBook(ctx, accountID, bookPublicID)
+	if err != nil {
+		return nil, err
+	}
+	publicID = strings.TrimSpace(publicID)
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var budget model.FinanceBudget
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("book_id=? AND public_id=?", book.ID, publicID).First(&budget).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+			return notFound("预算不存在")
+		} else if err != nil {
+			return err
+		}
+		var category model.FinanceCategory
+		if err := tx.Where("id=? AND book_id=?", budget.CategoryID, book.ID).First(&category).Error; err != nil {
+			return err
+		}
+		if input.CategoryID != "" && input.CategoryID != category.PublicID {
+			return encode.NewFinanceError(encode.FinanceValidation, "预算分类不可修改")
+		}
+		if input.Category != "" && strings.TrimSpace(input.Category) != category.Name {
+			return encode.NewFinanceError(encode.FinanceValidation, "预算分类不可修改")
+		}
+		if input.Period != "" && input.Period != budget.Period {
+			return encode.NewFinanceError(encode.FinanceValidation, "预算月份不可修改")
+		}
+		return tx.Model(&budget).Updates(map[string]any{"limit_fen": input.LimitFen, "updated_at": time.Now().UTC()}).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.ListBudgets(ctx, accountID, bookPublicID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		if rows[i].ID == publicID {
+			return &rows[i], nil
+		}
+	}
+	return nil, notFound("预算不存在")
 }
 func (r *repository) ListGoals(ctx context.Context, accountID uint, bookPublicID string) ([]model.FinanceSavingsGoal, error) {
 	book, err := r.GetAuthorizedBook(ctx, accountID, bookPublicID)
@@ -1116,11 +1362,24 @@ func (r *repository) SaveGoal(ctx context.Context, accountID uint, bookPublicID 
 	v := model.FinanceSavingsGoal{PublicID: input.ID, BookID: book.ID, Name: input.Name, TargetFen: input.TargetFen, SavedFen: input.SavedFen, DueAt: input.DueAt.UTC(), CreatedAt: now, UpdatedAt: now}
 	if v.PublicID == "" {
 		v.PublicID = newPublicID()
-		err = r.db.WithContext(ctx).Create(&v).Error
-	} else {
-		err = r.db.WithContext(ctx).Where("public_id=? AND book_id=?", v.PublicID, book.ID).Updates(&v).Error
+		if err := r.db.WithContext(ctx).Create(&v).Error; err != nil {
+			return nil, err
+		}
+		return &v, nil
 	}
-	return &v, err
+	result := r.db.WithContext(ctx).Model(&model.FinanceSavingsGoal{}).
+		Where("public_id=? AND book_id=?", v.PublicID, book.ID).
+		Updates(map[string]any{"name": v.Name, "target_fen": v.TargetFen, "saved_fen": v.SavedFen, "due_at": v.DueAt, "updated_at": now})
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, notFound("储蓄目标不存在")
+	}
+	if err := r.db.WithContext(ctx).Where("public_id=? AND book_id=?", v.PublicID, book.ID).First(&v).Error; err != nil {
+		return nil, err
+	}
+	return &v, nil
 }
 func (r *repository) ListStatements(ctx context.Context, accountID uint, bookPublicID string) ([]model.FinanceCreditCardStatement, error) {
 	book, err := r.GetAuthorizedBook(ctx, accountID, bookPublicID)
@@ -1296,6 +1555,149 @@ func (r *repository) RecordRepayment(ctx context.Context, accountID uint, bookPu
 	})
 	return &out, err
 }
+
+func (r *repository) ValidateRecognitionTransactions(ctx context.Context, accountID uint, bookPublicID string, inputs []RecognitionTransactionInput, requireExisting bool) error {
+	if len(inputs) == 0 {
+		return encode.NewFinanceError(encode.FinanceValidation, "至少需要一笔识别交易")
+	}
+	book, err := r.GetWritableBook(ctx, accountID, bookPublicID)
+	if err != nil {
+		return err
+	}
+	plannedStatementRepayments := make(map[uint]int64)
+	for _, input := range inputs {
+		if strings.TrimSpace(input.IdempotencyKey) == "" || strings.TrimSpace(input.BodyHash) == "" {
+			return encode.NewFinanceError(encode.FinanceValidation, "识别交易幂等信息不能为空")
+		}
+		var existing []model.FinanceIdempotencyRecord
+		if err := r.db.WithContext(ctx).
+			Where("account_id=? AND method='POST' AND canonical_route IN ? AND key=?", accountID, []string{"/api/v1/books/{bookId}/transactions", "/api/v1/books/{bookId}/recognition/repayments"}, input.IdempotencyKey).
+			Find(&existing).Error; err != nil {
+			return err
+		}
+		if len(existing) != 0 {
+			for _, record := range existing {
+				if record.BodyHash != input.BodyHash {
+					return conflict("同一幂等键不能用于不同请求")
+				}
+				if record.Status != "completed" {
+					return conflict("请求正在处理中")
+				}
+			}
+			continue
+		}
+		if requireExisting {
+			return conflict("已完成的识别任务不能新增流水")
+		}
+		if err := validateTransaction(input.TransactionInput); err != nil {
+			return err
+		}
+		_, destination, _, err := r.resolveTransactionRefs(ctx, book.ID, input.TransactionInput)
+		if err != nil {
+			return err
+		}
+		if input.StatementPublicID == "" {
+			continue
+		}
+		if input.Kind != "repayment" || destination == nil || destination.Type != "credit" {
+			return encode.NewFinanceError(encode.FinanceValidation, "只有信用卡还款可以关联账单")
+		}
+		var statement model.FinanceCreditCardStatement
+		if err := r.db.WithContext(ctx).Where("book_id=? AND public_id=?", book.ID, input.StatementPublicID).First(&statement).Error; err != nil {
+			return encode.NewFinanceError(encode.FinanceValidation, "关联账单无效")
+		}
+		if statement.AccountID != destination.ID {
+			return encode.NewFinanceError(encode.FinanceValidation, "账单与目标信用卡不匹配")
+		}
+		plannedStatementRepayments[statement.ID] += input.AmountFen
+		if plannedStatementRepayments[statement.ID] > statement.TotalFen-statement.PaidFen {
+			return encode.NewFinanceError(encode.FinanceValidation, "还款金额超过未还金额")
+		}
+	}
+	return nil
+}
+
+func (r *repository) RecordRecognitionRepayment(ctx context.Context, accountID uint, bookPublicID string, input RecognitionRepaymentInput) (*TransactionDTO, error) {
+	if strings.TrimSpace(input.StatementPublicID) == "" || strings.TrimSpace(input.IdempotencyKey) == "" || strings.TrimSpace(input.BodyHash) == "" {
+		return nil, encode.NewFinanceError(encode.FinanceValidation, "关联账单和幂等信息不能为空")
+	}
+	transactionInput := TransactionInput{Merchant: input.Merchant, Note: input.Note, Kind: "repayment", AmountFen: input.AmountFen, SourceAccountID: input.SourceAccountID, DestinationAccountID: input.DestinationAccountID, OccurredAt: input.OccurredAt}
+	if err := validateTransaction(transactionInput); err != nil {
+		return nil, err
+	}
+	var out *TransactionDTO
+	err := r.WithinTransaction(ctx, func(repo Repository) error {
+		rr := repo.(*repository)
+		const route = "/api/v1/books/{bookId}/recognition/repayments"
+		var existing model.FinanceIdempotencyRecord
+		err := rr.db.Where("account_id=? AND method='POST' AND canonical_route=? AND key=?", accountID, route, input.IdempotencyKey).First(&existing).Error
+		if err == nil {
+			if existing.BodyHash != input.BodyHash {
+				return conflict("同一幂等键不能用于不同请求")
+			}
+			if existing.Status == "completed" {
+				return json.Unmarshal([]byte(existing.ResponseJSON), &out)
+			}
+			return conflict("请求正在处理中")
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		book, err := rr.GetWritableBook(ctx, accountID, bookPublicID)
+		if err != nil {
+			return err
+		}
+		var statement model.FinanceCreditCardStatement
+		query := rr.db.Where("book_id=? AND public_id=?", book.ID, input.StatementPublicID)
+		if rr.db.Dialector.Name() != "sqlite" {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := query.First(&statement).Error; err != nil {
+			return notFound("账单不存在")
+		}
+		var destination model.FinanceAccount
+		if err := rr.db.Where("book_id=? AND public_id=? AND type='credit'", book.ID, input.DestinationAccountID).First(&destination).Error; err != nil || destination.ID != statement.AccountID {
+			return encode.NewFinanceError(encode.FinanceValidation, "账单与目标信用卡不匹配")
+		}
+		remaining := statement.TotalFen - statement.PaidFen
+		if input.AmountFen > remaining {
+			return encode.NewFinanceError(encode.FinanceValidation, "还款金额超过未还金额")
+		}
+		now := time.Now().UTC()
+		record := model.FinanceIdempotencyRecord{AccountID: accountID, Method: "POST", CanonicalRoute: route, Key: input.IdempotencyKey, BodyHash: input.BodyHash, OwnerToken: newPublicID(), Status: "processing", ResponseJSON: "{}", ExpiresAt: now.Add(time.Minute), CreatedAt: now, UpdatedAt: now}
+		if err := rr.db.Create(&record).Error; err != nil {
+			return err
+		}
+		created, err := rr.createTransaction(ctx, accountID, bookPublicID, transactionInput)
+		if err != nil {
+			return err
+		}
+		repayment := model.FinanceStatementRepayment{PublicID: newPublicID(), BookID: book.ID, StatementID: statement.ID, AmountFen: input.AmountFen, OccurredAt: input.OccurredAt.UTC(), CreatedBy: accountID, CreatedAt: now}
+		if err := rr.db.Create(&repayment).Error; err != nil {
+			return err
+		}
+		statement.PaidFen += input.AmountFen
+		statement.Status = "partial"
+		if statement.PaidFen == statement.TotalFen {
+			statement.Status = "paid"
+		}
+		statement.Version++
+		statement.UpdatedAt = now
+		if err := rr.db.Save(&statement).Error; err != nil {
+			return err
+		}
+		payload, err := json.Marshal(created)
+		if err != nil {
+			return err
+		}
+		if err := rr.db.Model(&record).Updates(map[string]any{"status": "completed", "response_json": string(payload), "expires_at": now.Add(24 * time.Hour), "updated_at": now}).Error; err != nil {
+			return err
+		}
+		out = created
+		return nil
+	})
+	return out, err
+}
 func (r *repository) Report(ctx context.Context, accountID uint, bookPublicID string, from, to time.Time) (*ReportData, error) {
 	book, err := r.GetAuthorizedBook(ctx, accountID, bookPublicID)
 	if err != nil {
@@ -1304,14 +1706,14 @@ func (r *repository) Report(ctx context.Context, accountID uint, bookPublicID st
 	out := &ReportData{}
 	type totals struct{ SpentFen, IncomeFen, TransactionCount int64 }
 	var t totals
-	err = r.db.WithContext(ctx).Raw(`SELECT COALESCE(SUM(CASE WHEN kind='expense' AND side='debit' THEN amount_fen ELSE 0 END),0) spent_fen,COALESCE(SUM(CASE WHEN kind='income' AND side='credit' THEN amount_fen ELSE 0 END),0) income_fen,COUNT(DISTINCT transaction_id) transaction_count FROM finance_current_postings WHERE book_id=? AND occurred_at>=? AND occurred_at<?`, book.ID, from.UTC(), to.UTC()).Scan(&t).Error
+	err = r.db.WithContext(ctx).Raw(`SELECT COALESCE(SUM(CASE WHEN kind='expense' AND side='debit' THEN amount_fen WHEN kind='refund' AND side='credit' THEN -amount_fen ELSE 0 END),0) spent_fen,COALESCE(SUM(CASE WHEN kind='income' AND side='credit' THEN amount_fen ELSE 0 END),0) income_fen,COUNT(DISTINCT transaction_id) transaction_count FROM finance_current_postings WHERE book_id=? AND occurred_at>=? AND occurred_at<?`, book.ID, from.UTC(), to.UTC()).Scan(&t).Error
 	if err != nil {
 		return nil, err
 	}
 	out.SpentFen = t.SpentFen
 	out.IncomeFen = t.IncomeFen
 	out.TransactionCount = t.TransactionCount
-	err = r.db.WithContext(ctx).Raw(`SELECT c.name,COALESCE(SUM(p.amount_fen),0) amount_fen FROM finance_current_postings p JOIN finance_categories c ON c.id=p.category_id WHERE p.book_id=? AND p.kind='expense' AND p.side='debit' AND p.occurred_at>=? AND p.occurred_at<? GROUP BY c.id,c.name ORDER BY amount_fen DESC`, book.ID, from.UTC(), to.UTC()).Scan(&out.Categories).Error
+	err = r.db.WithContext(ctx).Raw(`SELECT c.name,COALESCE(SUM(CASE WHEN p.kind='expense' AND p.side='debit' THEN p.amount_fen WHEN p.kind='refund' AND p.side='credit' THEN -p.amount_fen ELSE 0 END),0) amount_fen FROM finance_current_postings p JOIN finance_categories c ON c.id=p.category_id WHERE p.book_id=? AND p.kind IN ('expense','refund') AND p.occurred_at>=? AND p.occurred_at<? GROUP BY c.id,c.name ORDER BY amount_fen DESC`, book.ID, from.UTC(), to.UTC()).Scan(&out.Categories).Error
 	if err != nil {
 		return nil, err
 	}

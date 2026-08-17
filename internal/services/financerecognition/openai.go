@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-kit/kit/endpoint"
 	kithttp "github.com/go-kit/kit/transport/http"
@@ -69,6 +70,13 @@ func (p *openAIProvider) Recognize(ctx context.Context, input Input) (*Result, e
 	if err != nil {
 		return nil, &ProviderError{Code: CodeInvalidSource, Message: "识别输入无效", Retryable: false, Cause: err}
 	}
+	if len(input.References.Accounts) != 0 || len(input.References.Categories) != 0 {
+		referencePart, err := referenceContextPart(input.References)
+		if err != nil {
+			return nil, &ProviderError{Code: CodeInvalidSource, Message: "识别引用上下文无效", Retryable: false, Cause: err}
+		}
+		parts = append([]contentPart{referencePart}, parts...)
+	}
 	request := chatCompletionRequest{
 		Model: p.model,
 		Messages: []chatMessage{
@@ -101,11 +109,47 @@ func (p *openAIProvider) Recognize(ctx context.Context, input Input) (*Result, e
 	return result, nil
 }
 
+func referenceContextPart(references ReferenceContext) (contentPart, error) {
+	if len(references.Accounts) > 100 || len(references.Categories) > 200 {
+		return contentPart{}, ErrInvalidSource
+	}
+	accountRefs := make(map[string]struct{}, len(references.Accounts))
+	for _, account := range references.Accounts {
+		if strings.TrimSpace(account.Ref) == "" || utf8.RuneCountInString(account.Ref) > 64 || utf8.RuneCountInString(account.Name) > 128 || utf8.RuneCountInString(account.Institution) > 128 || utf8.RuneCountInString(account.Type) > 32 || utf8.RuneCountInString(account.LastFour) > 4 || len(account.Aliases) > 10 {
+			return contentPart{}, ErrInvalidSource
+		}
+		if _, exists := accountRefs[account.Ref]; exists {
+			return contentPart{}, ErrInvalidSource
+		}
+		accountRefs[account.Ref] = struct{}{}
+		for _, alias := range account.Aliases {
+			if utf8.RuneCountInString(alias) > 32 {
+				return contentPart{}, ErrInvalidSource
+			}
+		}
+	}
+	categoryRefs := make(map[string]struct{}, len(references.Categories))
+	for _, category := range references.Categories {
+		if strings.TrimSpace(category.Ref) == "" || utf8.RuneCountInString(category.Ref) > 64 || utf8.RuneCountInString(category.Name) > 64 || (category.Kind != "expense" && category.Kind != "income") {
+			return contentPart{}, ErrInvalidSource
+		}
+		if _, exists := categoryRefs[category.Ref]; exists {
+			return contentPart{}, ErrInvalidSource
+		}
+		categoryRefs[category.Ref] = struct{}{}
+	}
+	encoded, err := json.Marshal(references)
+	if err != nil {
+		return contentPart{}, ErrInvalidSource
+	}
+	return contentPart{Type: "text", Text: "Allowed account and category references for this request only. Use only these refs and never copy names into ref fields: " + string(encoded)}, nil
+}
+
 func decodeCompletionResponse(_ context.Context, response *http.Response) (interface{}, error) {
 	defer response.Body.Close()
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		retryable := response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= http.StatusInternalServerError
-		return nil, &ProviderError{Code: CodeProviderUnavailable, Message: "识别服务请求失败", Retryable: retryable}
+		return nil, &ProviderError{Code: CodeProviderUnavailable, Message: "识别服务请求失败", Retryable: retryable, HTTPStatus: response.StatusCode}
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxProviderResponseBytes+1))
 	if err != nil {
@@ -173,4 +217,8 @@ type structuredResult struct {
 	Drafts *[]rawCandidate `json:"drafts"`
 }
 
-const systemPrompt = "Return only a JSON object with a drafts array. Each draft must contain merchant, note, amountFen, occurredAt, accountPublicId, categoryPublicId, confidenceBps, and duplicateOf. amountFen is a positive integer in fen. occurredAt must be an ISO 8601 timestamp with timezone. confidenceBps must be an integer from 0 through 10000. Use an empty string for accountPublicId or categoryPublicId when the account or category is uncertain; never invent a UUID. Use null for duplicateOf when there is no suspected duplicate. Do not add any other fields. Recognize expense transactions only."
+const systemPrompt = `Return only one JSON object with a drafts array. Each draft must contain exactly kind, merchant, note, amountFen, occurredAt, confidenceBps, accountRef, categoryRef, and suggestedCategoryName. accountRef and categoryRef must be empty strings unless they exactly match refs supplied in the request context. Never return account or category public IDs, statement IDs, balances, available credit, full account numbers, or duplicate fields.
+
+kind must be one of expense, income, transfer, repayment, or refund. Use expense for money paid for goods or services; income for salary or other new earnings; transfer when money moves between the user's own accounts; repayment when money is paid from one account to a credit card or loan, including notices saying a deposit/payment made a card bill paid off; and refund when a merchant or payment platform returns a previous expense. A refund is not income.
+
+amountFen must be the positive transaction amount in fen. Never use account balance, available credit, remaining bill, credit limit, or points as amountFen. For repayment notices, use the deposit/payment/repayment amount, not the resulting balance or remaining amount. occurredAt must be an ISO 8601 timestamp with timezone. confidenceBps must be an integer from 0 through 10000. Choose categoryRef only from a compatible existing category: expense for expense or refund, income for income, and empty for transfer or repayment. suggestedCategoryName may be non-empty only for expense or refund when no supplied expense category fits; keep it short and reusable. If no actual transaction can be identified, return {"drafts":[]}. Do not add any other fields.`

@@ -46,9 +46,9 @@ export function createSeedState(): MockDatabaseState {
     ],
     goals: [{ id: 'goal-emergency', name: '应急金', targetFen: 3000000, savedFen: 1240000, dueAt: '2027-01-31T23:59:59+08:00' }],
     accounts: [
-      { id: 'account-debit', name: '招商银行储蓄卡', type: 'debit', balanceFen: 1864200, institution: '招商银行', includeInNetWorth: true },
-      { id: 'account-credit', name: '招商银行信用卡', type: 'credit', balanceFen: -428620, institution: '招商银行', includeInNetWorth: true },
-      { id: 'account-wechat', name: '微信零钱', type: 'cash', balanceFen: 82460, institution: '微信支付', includeInNetWorth: true },
+      { id: 'account-debit', name: '招商银行储蓄卡', type: 'debit', balanceFen: 1864200, institution: '招商银行', includeInNetWorth: true, lastFour: '6688', recognitionAliases: ['招行工资卡'], typeEditable: false },
+      { id: 'account-credit', name: '招商银行信用卡', type: 'credit', balanceFen: -428620, institution: '招商银行', includeInNetWorth: true, lastFour: '8899', recognitionAliases: ['招行信用卡'], typeEditable: false },
+      { id: 'account-wechat', name: '微信零钱', type: 'cash', balanceFen: 82460, institution: '微信支付', includeInNetWorth: true, lastFour: '', recognitionAliases: ['零钱'], typeEditable: true },
     ],
     statements: [
       { id: 'statement-current', cardId: 'account-credit', period: '2026-06', dueAt: '2026-07-14T23:59:59+08:00', totalFen: 428620, paidFen: 180000, status: 'partial' },

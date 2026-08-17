@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	kithttp "github.com/go-kit/kit/transport/http"
@@ -20,9 +21,10 @@ import (
 func RegisterRoutes(r *mux.Router, endpoints Endpoints, auth func(http.Handler) http.Handler) {
 	options := []kithttp.ServerOption{kithttp.ServerErrorEncoder(encode.FinanceErrorEncoder)}
 	r.Handle("/books/{bookId}/recognition/jobs", auth(kithttp.NewServer(endpoints.CreateJob, decodeCreate, encode.FinanceJSONResponse, options...))).Methods(http.MethodPost)
+	r.Handle("/books/{bookId}/recognition/jobs", auth(kithttp.NewServer(endpoints.ListJobs, decodeListJobs, encode.FinanceJSONResponse, options...))).Methods(http.MethodGet)
 	r.Handle("/books/{bookId}/recognition/jobs/{jobId}", auth(kithttp.NewServer(endpoints.GetJob, decodeJob, encode.FinanceJSONResponse, options...))).Methods(http.MethodGet)
 	r.Handle("/books/{bookId}/recognition/jobs/{jobId}/cancel", auth(kithttp.NewServer(endpoints.CancelJob, decodeJob, encode.FinanceJSONResponse, options...))).Methods(http.MethodPost)
-	r.Handle("/books/{bookId}/recognition/jobs/{jobId}/drafts/{draftId}", auth(kithttp.NewServer(endpoints.UpdateDraft, decodeDraft, encode.FinanceJSONResponse, options...))).Methods(http.MethodPatch)
+	r.Handle("/books/{bookId}/recognition/jobs/{jobId}/drafts/{draftId}", auth(kithttp.NewServer(endpoints.UpdateDraft, decodeDraft, encode.FinanceJSONResponse, options...))).Methods(http.MethodPatch, http.MethodPut)
 	r.Handle("/books/{bookId}/recognition/jobs/{jobId}/confirm", auth(kithttp.NewServer(endpoints.Confirm, decodeConfirm, encode.FinanceJSONResponse, options...))).Methods(http.MethodPost)
 }
 
@@ -63,7 +65,7 @@ func decodeCreate(_ context.Context, httpRequest *http.Request) (interface{}, er
 		if err != nil {
 			return nil, encode.NewFinanceError(encode.FinanceValidation, "上传文件格式无效")
 		}
-		return valueWithCreate(value, CreateInput{MIMEType: declaredMIME, Data: data}), nil
+		return valueWithCreate(value, CreateInput{Source: strings.TrimSpace(httpRequest.FormValue("source")), MIMEType: declaredMIME, Data: data}), nil
 	}
 	body, err := io.ReadAll(io.LimitReader(httpRequest.Body, 64*1024+1))
 	if err != nil || len(body) > 64*1024 {
@@ -72,6 +74,7 @@ func decodeCreate(_ context.Context, httpRequest *http.Request) (interface{}, er
 	var payload struct {
 		Text          string `json:"text"`
 		ClipboardText string `json:"clipboardText"`
+		Source        string `json:"source"`
 	}
 	decoder := json.NewDecoder(strings.NewReader(string(body)))
 	decoder.DisallowUnknownFields()
@@ -84,7 +87,30 @@ func decodeCreate(_ context.Context, httpRequest *http.Request) (interface{}, er
 	if strings.TrimSpace(payload.Text) == "" {
 		return nil, encode.NewFinanceError(encode.FinanceValidation, "剪贴板文本不能为空")
 	}
-	return valueWithCreate(value, CreateInput{Text: payload.Text}), nil
+	return valueWithCreate(value, CreateInput{Source: payload.Source, Text: payload.Text}), nil
+}
+
+func decodeListJobs(_ context.Context, httpRequest *http.Request) (interface{}, error) {
+	bookID, err := pathUUID(mux.Vars(httpRequest), "bookId")
+	if err != nil {
+		return nil, err
+	}
+	list := ListJobsRequest{Limit: 20}
+	for _, raw := range httpRequest.URL.Query()["statuses"] {
+		for _, value := range strings.Split(raw, ",") {
+			if status := strings.TrimSpace(value); status != "" {
+				list.Statuses = append(list.Statuses, status)
+			}
+		}
+	}
+	if rawLimit := strings.TrimSpace(httpRequest.URL.Query().Get("limit")); rawLimit != "" {
+		limit, parseErr := strconv.Atoi(rawLimit)
+		if parseErr != nil || limit < 1 || limit > 50 {
+			return nil, encode.NewFinanceError(encode.FinanceValidation, "limit 必须在 1 到 50 之间")
+		}
+		list.Limit = limit
+	}
+	return request{BookID: bookID, List: list}, nil
 }
 
 func multipartMIME(declared, filename string) (string, error) {

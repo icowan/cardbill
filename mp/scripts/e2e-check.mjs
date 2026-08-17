@@ -94,6 +94,21 @@ if (!/\bwidth:\s*100%/.test(primaryButtonStyle)) failures.push('登录按钮未�
 if (!/\bdisplay:\s*flex/.test(primaryButtonStyle) || !/\balign-items:\s*center/.test(primaryButtonStyle) || !/\bjustify-content:\s*center/.test(primaryButtonStyle)) failures.push('登录按钮文字缺少水平或垂直居中约束')
 if (!/\.field-input\s*\{[^}]*\bwidth:\s*100%/s.test(loginStyles)) failures.push('登录名称输入框未铺满表单内容区')
 if (!/\.consent-copy\s*\{[^}]*\bflex:\s*1[^}]*\bmin-width:\s*0/s.test(loginStyles)) failures.push('隐私协议文案缺少窄屏换行约束')
+if (!loginMarkup.includes('back="{{true}}"')) failures.push('登录页未提供返回浏览入口')
+if (!loginMarkup.includes('openPrivacy')) failures.push('登录页隐私政策文案缺少可点击跳转')
+if (!fs.readFileSync(path.join(root, 'auth/pages/login/index.ts'), 'utf8').includes("openPrivacy() { wx.navigateTo({ url: '/flows/pages/privacy-policy/index' }) }")) failures.push('登录页未绑定隐私政策全文页跳转')
+
+const privacyPolicyMarkup = fs.readFileSync(path.join(root, 'flows/pages/privacy-policy/index.wxml'), 'utf8')
+const privacyPolicySource = fs.readFileSync(path.join(root, 'flows/pages/privacy-policy/index.ts'), 'utf8')
+if (!/隐私政策/.test(privacyPolicyMarkup) || !/我们收集的信息/.test(privacyPolicySource)) failures.push('隐私政策全文页缺少政策内容')
+
+if (!todayMarkup.includes('needsLogin')) failures.push('首页缺少游客态渲染')
+for (const page of ['transactions', 'weekly', 'assets']) {
+  const tabSource = fs.readFileSync(path.join(root, `pages/${page}/index.ts`), 'utf8')
+  const tabMarkup = fs.readFileSync(path.join(root, `pages/${page}/index.wxml`), 'utf8')
+  if (!tabSource.includes('requiresLogin') || !tabSource.includes('needsLogin')) failures.push(`${page} 页缺少游客态判定`)
+  if (!tabMarkup.includes('needsLogin') || !tabMarkup.includes('gotoLogin')) failures.push(`${page} 页缺少游客态渲染`)
+}
 
 const registered = new Set(allPages.map(page => `/${page}`))
 const routeMatches = [...source.matchAll(/['"](\/[^'"]+\/index)(?:\?[^'"]*)?['"]/g)].map(match => match[1])

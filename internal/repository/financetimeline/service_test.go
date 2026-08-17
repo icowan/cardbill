@@ -40,12 +40,14 @@ func testTimelineRepositories(t *testing.T) (Repository, financecore.Repository,
 func TestListCalendarUsesBookTimezoneAndExistingFacts(t *testing.T) {
 	timelineRepository, core, db, accountID, bookID, cash, credit, category := testTimelineRepositories(t)
 	ctx := context.Background()
+	incomeCategory, err := core.CreateCategory(ctx, accountID, bookID, financecore.CategoryInput{Name: "工资", Kind: "income"})
+	require.NoError(t, err)
 
-	_, err := core.CreateTransaction(ctx, accountID, bookID, "calendar-boundary", "calendar-boundary-body", financecore.TransactionInput{Merchant: "月初交易", Kind: "expense", AmountFen: 100, SourceAccountID: cash.ID, CategoryID: category.PublicID, OccurredAt: time.Date(2026, 7, 31, 16, 0, 0, 0, time.UTC)})
+	_, err = core.CreateTransaction(ctx, accountID, bookID, "calendar-boundary", "calendar-boundary-body", financecore.TransactionInput{Merchant: "月初交易", Kind: "expense", AmountFen: 100, SourceAccountID: cash.ID, CategoryID: category.PublicID, OccurredAt: time.Date(2026, 7, 31, 16, 0, 0, 0, time.UTC)})
 	require.NoError(t, err)
-	_, err = core.CreateTransaction(ctx, accountID, bookID, "calendar-month-end", "calendar-month-end-body", financecore.TransactionInput{Merchant: "月末交易", Kind: "income", AmountFen: 200, SourceAccountID: cash.ID, CategoryID: category.PublicID, OccurredAt: time.Date(2026, 8, 31, 15, 59, 59, 0, time.UTC)})
+	_, err = core.CreateTransaction(ctx, accountID, bookID, "calendar-month-end", "calendar-month-end-body", financecore.TransactionInput{Merchant: "月末交易", Kind: "income", AmountFen: 200, SourceAccountID: cash.ID, CategoryID: incomeCategory.PublicID, OccurredAt: time.Date(2026, 8, 31, 15, 59, 59, 0, time.UTC)})
 	require.NoError(t, err)
-	_, err = core.CreateTransaction(ctx, accountID, bookID, "calendar-next-month", "calendar-next-month-body", financecore.TransactionInput{Merchant: "下月交易", Kind: "income", AmountFen: 300, SourceAccountID: cash.ID, CategoryID: category.PublicID, OccurredAt: time.Date(2026, 8, 31, 16, 0, 0, 0, time.UTC)})
+	_, err = core.CreateTransaction(ctx, accountID, bookID, "calendar-next-month", "calendar-next-month-body", financecore.TransactionInput{Merchant: "下月交易", Kind: "income", AmountFen: 300, SourceAccountID: cash.ID, CategoryID: incomeCategory.PublicID, OccurredAt: time.Date(2026, 8, 31, 16, 0, 0, 0, time.UTC)})
 	require.NoError(t, err)
 	statement, err := core.SaveStatement(ctx, accountID, bookID, financecore.StatementInput{AccountID: credit.ID, Period: "2026-08", DueAt: time.Date(2026, 8, 4, 16, 0, 0, 0, time.UTC), TotalFen: 1000})
 	require.NoError(t, err)

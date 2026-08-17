@@ -1,9 +1,10 @@
-import type { Account, CreditCardStatement, Liability, TimelineEvent } from '../../../core/types'
+import type { Account, CreditCardStatement, Liability, TimelineEvent, TransactionKind } from '../../../core/types'
 import { formatMoney, formatShortDate } from '../../../utils/format'
 
 const app = getApp<IAppOption>()
-const titles: Record<string, string> = { account: '账户详情', 'account-edit': '添加账户', statement: '信用卡账单', timeline: '资金时间线', loan: '贷款详情', 'loan-edit': '贷款管理' }
+const titles: Record<string, string> = { account: '账户详情', 'account-edit': '账户编辑', statement: '信用卡账单', timeline: '资金时间线', loan: '贷款详情', 'loan-edit': '贷款管理' }
 const eventTypeNames: Record<string, string> = { transaction: '流水', recurring_occurrence: '周期账', credit_card_statement: '信用卡账单', credit_card_repayment: '信用卡还款', liability: '贷款还款' }
+const transactionKindNames: Record<TransactionKind, string> = { expense: '支出', income: '收入', transfer: '转账', repayment: '还款', refund: '退款' }
 
 type LiabilityRow = Liability & { balanceText: string; paymentText: string; dueText: string }
 type TimelineRow = TimelineEvent & { amountText: string; amountPrefix: string; typeText: string; statusText: string; timingText: string; tone: string }
@@ -42,9 +43,15 @@ function groupTimeline(items: TimelineEvent[]): TimelineGroup[] {
       group = { date: item.localDate, dateText: item.localDate === today ? '今天' : `${month}月${day}日`, weekdayText: weekdays[new Date(year, month - 1, day).getDay()], items: [] }
       groups.push(group)
     }
-    group.items.push({ ...item, amountText: formatMoney(item.amountFen), amountPrefix: item.kind === 'income' ? '+' : '-', typeText: eventTypeNames[item.type] ?? '资金事件', statusText: eventStatusNames[item.status || ''] || item.status || '', timingText: item.actual ? '已发生' : '待发生', tone: item.actual ? item.kind === 'income' ? 'income' : 'actual' : 'scheduled' })
+    group.items.push(timelineRow(item))
   })
   return groups
+}
+
+function timelineRow(item: TimelineEvent): TimelineRow {
+  const kind = (item.kind || 'expense') as TransactionKind
+  const transaction = item.type === 'transaction' && kind in transactionKindNames
+  return { ...item, amountText: formatMoney(item.amountFen), amountPrefix: transaction ? kind === 'income' || kind === 'refund' ? '+' : kind === 'expense' ? '-' : '' : '', typeText: transaction ? transactionKindNames[kind] : eventTypeNames[item.type] ?? '资金事件', statusText: eventStatusNames[item.status || ''] || item.status || '', timingText: item.actual ? '已发生' : '待发生', tone: item.actual ? transaction && (kind === 'income' || kind === 'refund') ? 'income' : transaction && (kind === 'transfer' || kind === 'repayment') ? 'transfer' : 'actual' : 'scheduled' }
 }
 
 Page({
@@ -71,6 +78,10 @@ Page({
     accountName: '',
     accountInstitution: '',
     accountBalance: '',
+    accountLastFour: '',
+    accountAliases: '',
+    accountIncludeInNetWorth: true,
+    accountTypeEditable: true,
     accountTypeIndex: 1,
     accountTypes: [{ value: 'cash', label: '现金' }, { value: 'debit', label: '储蓄卡' }, { value: 'credit', label: '信用卡' }, { value: 'loan', label: '贷款账户' }] as Array<{ value: Account['type']; label: string }>,
     savingAccount: false,
@@ -90,10 +101,20 @@ Page({
     this.setData({ view, id: query.id ?? '', title: titles[view] ?? '家底详情' })
     void this.load()
   },
+  onShow() { if (this.data.view === 'account' && this.data.id && !this.data.loading) { this.setData({ loading: true }); void this.load() } },
   async load() {
     const gateway = app.globalData.gateway
     if (!gateway) return
-    if (this.data.view === 'account-edit') { this.setData({ loading: false }); return }
+    if (this.data.view === 'account-edit') {
+      if (!this.data.id) { this.setData({ loading: false, accountTypeEditable: true, accountIncludeInNetWorth: true }); return }
+      const result = await gateway.accounts.list()
+      if (!result.ok) { this.setData({ loading: false, error: result.message }); return }
+      const account = result.data.find(item => item.id === this.data.id)
+      if (!account) { this.setData({ loading: false, error: '账户不存在' }); return }
+      const accountTypeIndex = Math.max(0, this.data.accountTypes.findIndex(item => item.value === account.type))
+      this.setData({ loading: false, account, accountName: account.name, accountInstitution: account.institution, accountBalance: (account.balanceFen / 100).toFixed(2), accountLastFour: account.lastFour || '', accountAliases: (account.recognitionAliases || []).join('，'), accountIncludeInNetWorth: account.includeInNetWorth !== false, accountTypeEditable: account.typeEditable !== false, accountTypeIndex })
+      return
+    }
     if (this.data.view === 'timeline') {
       let capabilities = app.globalData.store?.capabilities
       if (!capabilities) {
@@ -103,7 +124,7 @@ Page({
       if (!capabilities || !capabilities.timeline) { this.setData({ loading: false, error: '资金时间线暂不可用，请稍后再试' }); return }
       const result = await gateway.timeline.list(timelineWindow())
       if (!result.ok) { this.setData({ loading: false, error: result.message }); return }
-      this.setData({ loading: false, error: '', timelineItems: result.data.items.map(item => ({ ...item, amountText: formatMoney(item.amountFen), amountPrefix: item.kind === 'income' ? '+' : '-', typeText: eventTypeNames[item.type] ?? '资金事件', statusText: eventStatusNames[item.status || ''] || item.status || '', timingText: item.actual ? '已发生' : '待发生', tone: item.actual ? item.kind === 'income' ? 'income' : 'actual' : 'scheduled' })), timelineGroups: groupTimeline(result.data.items), timelineActualCount: result.data.items.filter(item => item.actual).length, timelineScheduledCount: result.data.items.filter(item => item.scheduled).length })
+      this.setData({ loading: false, error: '', timelineItems: result.data.items.map(timelineRow), timelineGroups: groupTimeline(result.data.items), timelineActualCount: result.data.items.filter(item => item.actual).length, timelineScheduledCount: result.data.items.filter(item => item.scheduled).length })
       return
     }
     if (this.data.view === 'statement') {
@@ -131,7 +152,10 @@ Page({
   inputAccountName(event: WechatMiniprogram.Input) { this.setData({ accountName: event.detail.value }) },
   inputAccountInstitution(event: WechatMiniprogram.Input) { this.setData({ accountInstitution: event.detail.value }) },
   inputAccountBalance(event: WechatMiniprogram.Input) { this.setData({ accountBalance: event.detail.value }) },
-  changeAccountType(event: WechatMiniprogram.PickerChange) { this.setData({ accountTypeIndex: Number(event.detail.value) }) },
+  inputAccountLastFour(event: WechatMiniprogram.Input) { this.setData({ accountLastFour: event.detail.value.replace(/\D/g, '').slice(0, 4) }) },
+  inputAccountAliases(event: WechatMiniprogram.Input) { this.setData({ accountAliases: event.detail.value }) },
+  changeAccountNetWorth(event: WechatMiniprogram.SwitchChange) { this.setData({ accountIncludeInNetWorth: event.detail.value }) },
+  changeAccountType(event: WechatMiniprogram.PickerChange) { if (this.data.accountTypeEditable) this.setData({ accountTypeIndex: Number(event.detail.value) }) },
   async repay() {
     const gateway = app.globalData.gateway
     if (!gateway || !this.data.statement || this.data.savingRepay) return
@@ -147,13 +171,24 @@ Page({
     if (!gateway) return
     const balanceFen = this.data.accountBalance === '' ? 0 : Math.round(Number(this.data.accountBalance) * 100)
     const type = this.data.accountTypes[this.data.accountTypeIndex]?.value
+    const lastFour = this.data.accountLastFour.trim()
+    const recognitionAliases = [...new Set(this.data.accountAliases.split(/[,，\n]/).map(value => value.trim()).filter(Boolean))]
     if (!this.data.accountName.trim() || !type || !Number.isFinite(balanceFen)) { wx.showToast({ title: '请填写账户名称和有效余额', icon: 'none' }); return }
+    if (lastFour && !/^\d{4}$/.test(lastFour)) { wx.showToast({ title: '账户尾号应为 4 位数字', icon: 'none' }); return }
+    if (recognitionAliases.length > 10 || recognitionAliases.some(value => value.length > 32 || value.replace(/\D/g, '').length >= 8)) { wx.showToast({ title: '别名最多 10 个、每个 32 字，且不能含完整卡号', icon: 'none' }); return }
     this.setData({ savingAccount: true })
-    const result = await gateway.accounts.save({ id: '', name: this.data.accountName.trim(), institution: this.data.accountInstitution.trim(), type, balanceFen, includeInNetWorth: true })
+    const input = { name: this.data.accountName.trim(), institution: this.data.accountInstitution.trim(), balanceFen, includeInNetWorth: this.data.accountIncludeInNetWorth, lastFour, recognitionAliases }
+    const result = this.data.id
+      ? await gateway.accounts.update(this.data.id, { ...input, ...(this.data.accountTypeEditable ? { type } : {}) })
+      : await gateway.accounts.save({ id: '', ...input, type })
     this.setData({ savingAccount: false })
     if (!result.ok) { wx.showToast({ title: result.message, icon: 'none' }); return }
     wx.showToast({ title: '账户已保存', icon: 'success' })
     wx.navigateBack()
+  },
+  beginAccountEdit() {
+    if (!this.data.account) return
+    wx.navigateTo({ url: `/flows/pages/account/index?view=account-edit&id=${encodeURIComponent(this.data.account.id)}` })
   },
   async toggleNetWorth(event: WechatMiniprogram.SwitchChange) {
     const gateway = app.globalData.gateway

@@ -58,6 +58,57 @@ func TestRepositoryJobLeaseAndStateTransitions(t *testing.T) {
 
 }
 
+func TestRepositorySchedulesRetryWithoutWaitingForLeaseExpiry(t *testing.T) {
+	_, repository := newTestRepository(t)
+	ctx := context.Background()
+	now := time.Date(2026, 8, 5, 1, 0, 0, 0, time.UTC)
+	job, err := repository.CreateJob(ctx, 1, "book-a", CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition})
+	require.NoError(t, err)
+	leased, err := repository.LeaseJobsByKind(ctx, types.FinanceIngestionJobKindRecognition, "worker-1", now, now.Add(time.Minute), 1)
+	require.NoError(t, err)
+	require.Len(t, leased, 1)
+	nextAttemptAt := now.Add(2 * time.Second)
+	require.NoError(t, repository.ScheduleJobRetry(ctx, 1, "book-a", job.PublicID, "worker-1", now.Add(time.Second), nextAttemptAt))
+
+	current, err := repository.GetJob(ctx, 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Equal(t, types.FinanceIngestionJobStatusQueued, current.Status)
+	require.Nil(t, current.LeaseExpiresAt)
+	require.NotNil(t, current.NextAttemptAt)
+	require.Equal(t, nextAttemptAt, current.NextAttemptAt.UTC())
+
+	early, err := repository.LeaseJobsByKind(ctx, types.FinanceIngestionJobKindRecognition, "worker-2", now.Add(time.Second), now.Add(time.Minute), 1)
+	require.NoError(t, err)
+	require.Empty(t, early)
+	due, err := repository.LeaseJobsByKind(ctx, types.FinanceIngestionJobKindRecognition, "worker-2", nextAttemptAt, nextAttemptAt.Add(time.Minute), 1)
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+	require.Equal(t, 2, due[0].Attempt)
+}
+
+func TestRepositoryCanFailOwnedLeaseAfterWritePermissionIsRevoked(t *testing.T) {
+	db, repository := newTestRepository(t)
+	ctx := context.Background()
+	now := time.Date(2026, 8, 5, 1, 0, 0, 0, time.UTC)
+	job, err := repository.CreateJob(ctx, 1, "book-a", CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition})
+	require.NoError(t, err)
+	leased, err := repository.LeaseJobsByKind(ctx, types.FinanceIngestionJobKindRecognition, "worker-1", now, now.Add(time.Minute), 1)
+	require.NoError(t, err)
+	require.Len(t, leased, 1)
+	require.NoError(t, db.Exec("UPDATE finance_book_members SET role='viewer' WHERE account_id=1 AND book_id=1").Error)
+
+	require.ErrorIs(t, repository.FailJob(ctx, 1, "book-a", job.PublicID, "worker-1", "access_revoked", "识别任务权限已失效", now.Add(time.Second)), ErrForbidden)
+	require.NoError(t, repository.FailLeasedJob(ctx, 1, job.PublicID, "worker-1", "access_revoked", "识别任务权限已失效", now.Add(time.Second)))
+
+	current, err := repository.GetJob(ctx, 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Equal(t, types.FinanceIngestionJobStatusFailed, current.Status)
+	require.Equal(t, "access_revoked", current.ErrorCode)
+	again, err := repository.LeaseJobsByKind(ctx, types.FinanceIngestionJobKindRecognition, "worker-2", now.Add(2*time.Minute), now.Add(3*time.Minute), 1)
+	require.NoError(t, err)
+	require.Empty(t, again)
+}
+
 func TestRepositoryLeaseJobsByKindDoesNotStealImportAndDoesNotDuplicate(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "finance-ingestion.db")
@@ -112,6 +163,38 @@ func TestRepositoryLeaseJobsByKindDoesNotStealImportAndDoesNotDuplicate(t *testi
 	require.Equal(t, types.FinanceIngestionJobStatusQueued, currentImport.Status)
 }
 
+func TestRepositoryListJobsByKindFiltersTenantKindStatusesAndLimit(t *testing.T) {
+	db, repository := newTestRepository(t)
+	ctx := context.Background()
+	first, err := repository.CreateJob(ctx, 1, "book-a", CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition, Source: types.FinanceIngestionJobSourceClipboard})
+	require.NoError(t, err)
+	second, err := repository.CreateJob(ctx, 1, "book-a", CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition, Source: types.FinanceIngestionJobSourceCamera})
+	require.NoError(t, err)
+	_, err = repository.CreateJob(ctx, 1, "book-a", CreateJobInput{Kind: types.FinanceIngestionJobKindImport})
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&types.FinanceIngestionJob{}).Where("public_id = ?", first.PublicID).Update("status", types.FinanceIngestionJobStatusFailed).Error)
+
+	failed, err := repository.ListJobsByKind(ctx, 1, "book-a", JobListFilter{Kind: types.FinanceIngestionJobKindRecognition, Statuses: []types.FinanceIngestionJobStatus{types.FinanceIngestionJobStatusFailed}, Limit: 50})
+	require.NoError(t, err)
+	require.Len(t, failed, 1)
+	require.Equal(t, first.PublicID, failed[0].PublicID)
+	require.Equal(t, types.FinanceIngestionJobSourceClipboard, failed[0].Source)
+
+	latest, err := repository.ListJobsByKind(ctx, 1, "book-a", JobListFilter{Kind: types.FinanceIngestionJobKindRecognition, Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, latest, 1)
+	require.Equal(t, second.PublicID, latest[0].PublicID)
+	require.Equal(t, types.FinanceIngestionJobSourceCamera, latest[0].Source)
+
+	viewerJobs, err := repository.ListJobsByKind(ctx, 2, "book-a", JobListFilter{Kind: types.FinanceIngestionJobKindRecognition, Limit: 50})
+	require.NoError(t, err)
+	require.Empty(t, viewerJobs)
+	_, err = repository.ListJobsByKind(ctx, 1, "book-b", JobListFilter{Kind: types.FinanceIngestionJobKindRecognition, Statuses: []types.FinanceIngestionJobStatus{"unknown"}, Limit: 50})
+	require.ErrorIs(t, err, ErrValidation)
+	_, err = repository.ListJobsByKind(ctx, 1, "book-a", JobListFilter{Kind: types.FinanceIngestionJobKindRecognition, Limit: 51})
+	require.ErrorIs(t, err, ErrValidation)
+}
+
 func TestRepositoryDraftVersionReferencesAndLedgerIsolation(t *testing.T) {
 	_, repository := newTestRepository(t)
 	ctx := context.Background()
@@ -122,6 +205,7 @@ func TestRepositoryDraftVersionReferencesAndLedgerIsolation(t *testing.T) {
 	require.NoError(t, err)
 	occurredAt := now.Add(-time.Hour)
 	draftInput := DraftInput{
+		Kind:             types.FinanceTransactionKindExpense,
 		Merchant:         "商户A",
 		Note:             "导入候选",
 		AmountFen:        1250,
@@ -163,6 +247,28 @@ func TestRepositoryDraftVersionReferencesAndLedgerIsolation(t *testing.T) {
 	require.Equal(t, updated.Version, otherDraft.Version)
 }
 
+func TestRepositoryDraftLimitsCountChineseCharacters(t *testing.T) {
+	_, repository := newTestRepository(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	job, err := repository.CreateJob(ctx, 1, "book-a", CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition})
+	require.NoError(t, err)
+	leased, err := repository.LeaseJobsByKind(ctx, types.FinanceIngestionJobKindRecognition, "worker-1", now, now.Add(time.Minute), 1)
+	require.NoError(t, err)
+	require.Len(t, leased, 1)
+	_, err = repository.CreateDraft(ctx, 1, "book-a", job.PublicID, "worker-1", DraftInput{
+		Kind:                  types.FinanceTransactionKindExpense,
+		Merchant:              strings.Repeat("商", 128),
+		Note:                  strings.Repeat("注", 512),
+		AmountFen:             100,
+		OccurredAt:            &now,
+		SuggestedCategoryName: strings.Repeat("类", 64),
+		ConfidenceBPS:         9000,
+		Selected:              true,
+	})
+	require.NoError(t, err)
+}
+
 func TestRepositoryCreateDraftFencesReclaimedLease(t *testing.T) {
 	_, repository := newTestRepository(t)
 	ctx := context.Background()
@@ -180,6 +286,7 @@ func TestRepositoryCreateDraftFencesReclaimedLease(t *testing.T) {
 
 	occurredAt := time.Now().UTC()
 	_, err = repository.CreateDraft(ctx, 1, "book-a", job.PublicID, "worker-1", DraftInput{
+		Kind:            types.FinanceTransactionKindExpense,
 		Merchant:        "旧 worker 草稿",
 		AmountFen:       100,
 		OccurredAt:      &occurredAt,
@@ -191,6 +298,67 @@ func TestRepositoryCreateDraftFencesReclaimedLease(t *testing.T) {
 	drafts, err := repository.ListDrafts(ctx, 1, "book-a", job.PublicID)
 	require.NoError(t, err)
 	require.Empty(t, drafts)
+}
+
+func TestRepositoryAtomicallyReplacesRecognitionDraftsAndMarksNeedsReview(t *testing.T) {
+	_, repository := newTestRepository(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	job, err := repository.CreateJob(ctx, 1, "book-a", CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition})
+	require.NoError(t, err)
+	leased, err := repository.LeaseJobsByKind(ctx, types.FinanceIngestionJobKindRecognition, "worker-1", now, now.Add(time.Minute), 1)
+	require.NoError(t, err)
+	require.Len(t, leased, 1)
+	staleOccurredAt := now.Add(-time.Hour)
+	stale, err := repository.CreateDraft(ctx, 1, "book-a", job.PublicID, "worker-1", DraftInput{
+		Kind:       types.FinanceTransactionKindExpense,
+		Merchant:   "上次未完成的草稿",
+		AmountFen:  100,
+		OccurredAt: &staleOccurredAt,
+		Selected:   true,
+	})
+	require.NoError(t, err)
+
+	invalidInputs := []DraftInput{{
+		Kind:             types.FinanceTransactionKindExpense,
+		Merchant:         "无效分类",
+		AmountFen:        200,
+		OccurredAt:       &staleOccurredAt,
+		CategoryPublicID: "missing-category",
+		Selected:         true,
+	}}
+	_, err = repository.ReplaceDraftsAndMarkJobNeedsReview(ctx, 1, "book-a", job.PublicID, "worker-1", invalidInputs, now.Add(time.Second))
+	require.ErrorIs(t, err, ErrValidation)
+	drafts, err := repository.ListDrafts(ctx, 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Len(t, drafts, 1)
+	require.Equal(t, stale.PublicID, drafts[0].PublicID)
+	current, err := repository.GetJob(ctx, 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Equal(t, types.FinanceIngestionJobStatusProcessing, current.Status)
+
+	refundOccurredAt := now.Add(-30 * time.Minute)
+	repaymentOccurredAt := now.Add(-15 * time.Minute)
+	replaced, err := repository.ReplaceDraftsAndMarkJobNeedsReview(ctx, 1, "book-a", job.PublicID, "worker-1", []DraftInput{
+		{Kind: types.FinanceTransactionKindRefund, Merchant: "退款", AmountFen: 300, OccurredAt: &refundOccurredAt, SuggestedCategoryName: "餐饮", Selected: true},
+		{Kind: types.FinanceTransactionKindRepayment, Merchant: "信用卡还款", AmountFen: 400, OccurredAt: &repaymentOccurredAt, Selected: true},
+	}, now.Add(2*time.Second))
+	require.NoError(t, err)
+	require.Len(t, replaced, 2)
+	drafts, err = repository.ListDrafts(ctx, 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Len(t, drafts, 2)
+	require.Equal(t, []types.FinanceTransactionKind{types.FinanceTransactionKindRefund, types.FinanceTransactionKindRepayment}, []types.FinanceTransactionKind{drafts[0].Kind, drafts[1].Kind})
+	require.Equal(t, "餐饮", drafts[0].SuggestedCategoryName)
+	for _, draft := range drafts {
+		require.NotEqual(t, stale.PublicID, draft.PublicID)
+	}
+	current, err = repository.GetJob(ctx, 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Equal(t, types.FinanceIngestionJobStatusNeedsReview, current.Status)
+	require.Equal(t, 100, current.Progress)
+	require.Empty(t, current.LeaseOwner)
+	require.Nil(t, current.LeaseExpiresAt)
 }
 
 func TestRepositoryObjectMetadataAndPermissions(t *testing.T) {

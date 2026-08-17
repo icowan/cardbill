@@ -40,3 +40,15 @@ func (t *tracingService) SaveBudget(c context.Context, id uint, b string, reques
 	defer func() { finishSpan(span, err) }()
 	return t.Service.SaveBudget(c, id, b, request)
 }
+
+func (t *tracingService) ListGoals(c context.Context, id uint, b string) (v []GoalResponse, err error) {
+	c, span := t.tracer.Start(c, "financeplanning.ListGoals", trace.WithAttributes(attribute.Int64("account.id", int64(id)), attribute.String("book.id", b)))
+	defer func() { finishSpan(span, err) }()
+	return t.Service.ListGoals(c, id, b)
+}
+
+func (t *tracingService) SaveGoal(c context.Context, id uint, b string, request GoalRequest) (v *GoalResponse, err error) {
+	c, span := t.tracer.Start(c, "financeplanning.SaveGoal", trace.WithAttributes(attribute.Int64("account.id", int64(id)), attribute.String("book.id", b), attribute.String("goal.id", request.ID)))
+	defer func() { finishSpan(span, err) }()
+	return t.Service.SaveGoal(c, id, b, request)
+}

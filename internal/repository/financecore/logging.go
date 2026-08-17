@@ -43,6 +43,14 @@ func (l *loggingRepository) ListCategories(ctx context.Context, accountID uint, 
 	return l.Repository.ListCategories(ctx, accountID, bookPublicID)
 }
 
+func (l *loggingRepository) UpdateAccountDetails(ctx context.Context, accountID uint, bookPublicID, publicID string, input AccountPatchInput) (res *AccountBalance, err error) {
+	begin := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "UpdateAccountDetails", "accountId", accountID, "bookId", bookPublicID, "accountPublicId", publicID, "took", time.Since(begin), "err", err)
+	}()
+	return l.Repository.UpdateAccountDetails(ctx, accountID, bookPublicID, publicID, input)
+}
+
 func (l *loggingRepository) CreateCategory(ctx context.Context, accountID uint, bookPublicID string, input CategoryInput) (res *model.FinanceCategory, err error) {
 	begin := time.Now()
 	defer func() {
@@ -67,6 +75,22 @@ func (l *loggingRepository) SaveBudget(ctx context.Context, accountID uint, book
 	return l.Repository.SaveBudget(ctx, accountID, bookPublicID, input)
 }
 
+func (l *loggingRepository) UpdateBudget(ctx context.Context, accountID uint, bookPublicID, publicID string, input BudgetUpdateInput) (res *BudgetDTO, err error) {
+	begin := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "UpdateBudget", "accountId", accountID, "bookId", bookPublicID, "budgetPublicId", publicID, "took", time.Since(begin), "err", err)
+	}()
+	return l.Repository.UpdateBudget(ctx, accountID, bookPublicID, publicID, input)
+}
+
+func (l *loggingRepository) SaveGoal(ctx context.Context, accountID uint, bookPublicID string, input GoalInput) (res *model.FinanceSavingsGoal, err error) {
+	begin := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "SaveGoal", "accountId", accountID, "bookId", bookPublicID, "goalPublicId", input.ID, "took", time.Since(begin), "err", err)
+	}()
+	return l.Repository.SaveGoal(ctx, accountID, bookPublicID, input)
+}
+
 func (l *loggingRepository) CreateLiability(ctx context.Context, accountID uint, bookPublicID string, input LiabilityInput) (res *model.FinanceLiability, err error) {
 	begin := time.Now()
 	defer func() {
@@ -89,4 +113,20 @@ func (l *loggingRepository) DeleteLiability(ctx context.Context, accountID uint,
 		l.timed("DeleteLiability", begin, err)
 	}()
 	return l.Repository.DeleteLiability(ctx, accountID, bookPublicID, publicID)
+}
+
+func (l *loggingRepository) RecordRecognitionRepayment(ctx context.Context, accountID uint, bookPublicID string, input RecognitionRepaymentInput) (res *TransactionDTO, err error) {
+	begin := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "RecordRecognitionRepayment", "accountId", accountID, "bookId", bookPublicID, "statementId", input.StatementPublicID, "took", time.Since(begin), "err", err)
+	}()
+	return l.Repository.RecordRecognitionRepayment(ctx, accountID, bookPublicID, input)
+}
+
+func (l *loggingRepository) ValidateRecognitionTransactions(ctx context.Context, accountID uint, bookPublicID string, inputs []RecognitionTransactionInput, requireExisting bool) (err error) {
+	begin := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "ValidateRecognitionTransactions", "accountId", accountID, "bookId", bookPublicID, "transactionCount", len(inputs), "requireExisting", requireExisting, "took", time.Since(begin), "err", err)
+	}()
+	return l.Repository.ValidateRecognitionTransactions(ctx, accountID, bookPublicID, inputs, requireExisting)
 }

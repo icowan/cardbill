@@ -208,7 +208,7 @@ const main = async () => {
         const primaryActions = await page.$$('.capture-primary__action')
         const secondaryActions = await page.$$('.capture-secondary__action')
         assert.equal(primaryActions.length, 2, `采集主入口应有 2 个动作，实际 ${primaryActions.length} 个`)
-        assert.equal(secondaryActions.length, 3, `采集次入口应有 3 个动作，实际 ${secondaryActions.length} 个`)
+        assert.equal(secondaryActions.length, 2, `采集次入口应有 2 个动作，实际 ${secondaryActions.length} 个`)
         assertSameRow(await Promise.all(primaryActions.map(rect)), 2, '采集主入口')
         const secondaryRects = await Promise.all(secondaryActions.map(rect))
         for (const secondaryRect of secondaryRects) assert.ok(secondaryRect.width >= windowWidth - 40, `采集次入口宽度 ${secondaryRect.width}px 未铺满内容区`)

@@ -5,7 +5,8 @@
     <view class="title">先看还能花多少</view>
   </view>
   <state-panel wx:if="{{loading}}" state="loading" title="正在整理账本" message="收入、账单和最近流水正在汇总。"></state-panel>
-  <block wx:elif="{{error}}"><state-panel state="error" title="{{needsLogin ? '请先登录' : '这次没读到账'}}" message="{{error}}" action-label="{{needsLogin ? '微信登录' : '重新读取'}}" bind:action="retry"></state-panel><button wx:if="{{canConfigureApi && !needsLogin}}" class="text-button server-config" bindtap="openServerConfig">配置服务地址</button></block>
+  <block wx:elif="{{needsLogin}}"><state-panel state="empty" title="先逛逛，登录后再记账" message="登录后查看账本、家庭协作和提醒，未登录时不会读取任何业务数据。" action-label="微信登录" bind:action="retry"></state-panel></block>
+  <block wx:elif="{{error}}"><state-panel state="error" title="这次没读到账" message="{{error}}" action-label="重新读取" bind:action="retry"></state-panel><button wx:if="{{canConfigureApi}}" class="text-button server-config" bindtap="openServerConfig">配置服务地址</button></block>
   <block wx:else>
     <amount-hero label="本月可安排" amount="{{amountText}}" status="{{safeStatus}}" detail="{{safeStatus === 'ready' ? '本周已花 ' + weekSpentText : explanation}}" bind:explain="explain"></amount-hero>
     <view class="quick-actions">

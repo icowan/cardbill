@@ -42,6 +42,14 @@ func (l *loggingService) UpdateAccount(ctx context.Context, id uint, book, accou
 	return l.Service.UpdateAccount(ctx, id, book, accountID, req)
 }
 
+func (l *loggingService) PatchAccount(ctx context.Context, id uint, book, accountID string, req AccountPatchRequest) (res *AccountResponse, err error) {
+	begin := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "PatchAccount", "accountId", id, "bookId", book, "accountPublicId", accountID, "took", time.Since(begin), "err", err)
+	}()
+	return l.Service.PatchAccount(ctx, id, book, accountID, req)
+}
+
 func (l *loggingService) ListCategories(ctx context.Context, id uint, book string) (res []CategoryResponse, err error) {
 	begin := time.Now()
 	defer func() {

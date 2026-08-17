@@ -13,12 +13,14 @@ type request struct {
 	JobID   string
 	DraftID string
 	Create  CreateInput
+	List    ListJobsRequest
 	Patch   DraftPatchRequest
 	Confirm ConfirmRequest
 }
 
 type Endpoints struct {
 	CreateJob   endpoint.Endpoint
+	ListJobs    endpoint.Endpoint
 	GetJob      endpoint.Endpoint
 	CancelJob   endpoint.Endpoint
 	UpdateDraft endpoint.Endpoint
@@ -41,6 +43,15 @@ func MakeEndpoints(service Service) Endpoints {
 			}
 			value := raw.(request)
 			result, err := service.CreateJob(ctx, accountID, value.BookID, value.Create)
+			return encode.Response{Data: result, Error: err}, nil
+		},
+		ListJobs: func(ctx context.Context, raw interface{}) (interface{}, error) {
+			accountID, err := account(ctx)
+			if err != nil {
+				return encode.Response{Error: err}, nil
+			}
+			value := raw.(request)
+			result, err := service.ListJobs(ctx, accountID, value.BookID, value.List)
 			return encode.Response{Data: result, Error: err}, nil
 		},
 		GetJob: func(ctx context.Context, raw interface{}) (interface{}, error) {

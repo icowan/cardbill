@@ -1,21 +1,35 @@
 package financeledger
 
 type AccountRequest struct {
-	Name              string `json:"name"`
-	Type              string `json:"type"`
-	Institution       string `json:"institution"`
-	OpeningBalanceFen int64  `json:"openingBalanceFen"`
+	Name               string   `json:"name"`
+	Type               string   `json:"type"`
+	Institution        string   `json:"institution"`
+	OpeningBalanceFen  int64    `json:"openingBalanceFen"`
+	LastFour           string   `json:"lastFour"`
+	RecognitionAliases []string `json:"recognitionAliases"`
 }
 type AccountRuleRequest struct {
 	IncludeInNetWorth bool `json:"includeInNetWorth"`
 }
+type AccountPatchRequest struct {
+	Name               *string   `json:"name"`
+	Type               *string   `json:"type"`
+	Institution        *string   `json:"institution"`
+	BalanceFen         *int64    `json:"balanceFen"`
+	LastFour           *string   `json:"lastFour"`
+	RecognitionAliases *[]string `json:"recognitionAliases"`
+	IncludeInNetWorth  *bool     `json:"includeInNetWorth"`
+}
 type AccountResponse struct {
-	ID                string `json:"id"`
-	Name              string `json:"name"`
-	Type              string `json:"type"`
-	Institution       string `json:"institution"`
-	BalanceFen        int64  `json:"balanceFen"`
-	IncludeInNetWorth bool   `json:"includeInNetWorth"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	Type               string   `json:"type"`
+	Institution        string   `json:"institution"`
+	BalanceFen         int64    `json:"balanceFen"`
+	LastFour           string   `json:"lastFour"`
+	RecognitionAliases []string `json:"recognitionAliases"`
+	IncludeInNetWorth  bool     `json:"includeInNetWorth"`
+	TypeEditable       bool     `json:"typeEditable"`
 }
 type CategoryResponse struct {
 	ID   string `json:"id"`

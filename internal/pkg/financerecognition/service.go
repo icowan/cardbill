@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"mime"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 
 type Service interface {
 	CreateJob(context.Context, uint, string, CreateInput) (*JobResponse, error)
+	ListJobs(context.Context, uint, string, ListJobsRequest) ([]JobSummaryResponse, error)
 	GetJob(context.Context, uint, string, string) (*JobResponse, error)
 	CancelJob(context.Context, uint, string, string) (*JobResponse, error)
 	UpdateDraft(context.Context, uint, string, string, string, DraftPatchRequest) (*DraftResponse, error)
@@ -83,6 +85,10 @@ func (s *service) CreateJob(ctx context.Context, accountID uint, bookPublicID st
 	if strings.TrimSpace(input.Text) == "" && len(input.Data) == 0 {
 		return nil, encode.NewFinanceError(encode.FinanceValidation, "请提供凭证文件或剪贴板文本")
 	}
+	source, err := normalizeRecognitionSource(input)
+	if err != nil {
+		return nil, err
+	}
 	bookID, err := s.resolver.ResolveBookID(ctx, accountID, bookPublicID, true)
 	if err != nil {
 		return nil, mapRepositoryError(err)
@@ -125,6 +131,7 @@ func (s *service) CreateJob(ctx context.Context, accountID uint, bookPublicID st
 	}
 	job, err := s.repository.CreateJob(ctx, accountID, bookPublicID, financeingestion.CreateJobInput{
 		Kind:       types.FinanceIngestionJobKindRecognition,
+		Source:     source,
 		StorageKey: object.Key,
 		SHA256:     object.SHA256,
 	})
@@ -134,6 +141,46 @@ func (s *service) CreateJob(ctx context.Context, accountID uint, bookPublicID st
 		return nil, mapRepositoryError(err)
 	}
 	return s.jobResponse(ctx, accountID, bookPublicID, job)
+}
+
+func (s *service) ListJobs(ctx context.Context, accountID uint, bookPublicID string, request ListJobsRequest) ([]JobSummaryResponse, error) {
+	if err := s.requireEnabled(); err != nil {
+		return nil, err
+	}
+	if s.repository == nil {
+		return nil, encode.NewFinanceError(encode.FinanceInternal, "识别任务存储未配置")
+	}
+	if err := s.requireReadAccess(ctx, accountID, bookPublicID); err != nil {
+		return nil, err
+	}
+	limit := request.Limit
+	if limit == 0 {
+		limit = 20
+	}
+	if limit < 1 || limit > 50 {
+		return nil, encode.NewFinanceError(encode.FinanceValidation, "limit 必须在 1 到 50 之间")
+	}
+	statuses := make([]types.FinanceIngestionJobStatus, 0, len(request.Statuses))
+	for _, value := range request.Statuses {
+		status := types.FinanceIngestionJobStatus(strings.TrimSpace(value))
+		if !validListStatus(status) {
+			return nil, encode.NewFinanceError(encode.FinanceValidation, "statuses 包含无效任务状态")
+		}
+		statuses = append(statuses, status)
+	}
+	jobs, err := s.repository.ListJobsByKind(ctx, accountID, bookPublicID, financeingestion.JobListFilter{
+		Kind:     types.FinanceIngestionJobKindRecognition,
+		Statuses: statuses,
+		Limit:    limit,
+	})
+	if err != nil {
+		return nil, mapRepositoryError(err)
+	}
+	response := make([]JobSummaryResponse, len(jobs))
+	for i := range jobs {
+		response[i] = jobSummaryResponse(&jobs[i])
+	}
+	return response, nil
 }
 
 func (s *service) GetJob(ctx context.Context, accountID uint, bookPublicID, jobPublicID string) (*JobResponse, error) {
@@ -251,7 +298,13 @@ func (s *service) Confirm(ctx context.Context, accountID uint, bookPublicID, job
 	if len(selected) == 0 {
 		return nil, encode.NewFinanceError(encode.FinanceValidation, "请至少选择一笔交易草稿")
 	}
-	transactions := make([]LedgerTransactionResult, 0, len(selected))
+	type preparedTransaction struct {
+		draft          types.FinanceIngestionDraft
+		input          LedgerTransaction
+		idempotencyKey string
+		bodyHash       string
+	}
+	prepared := make([]preparedTransaction, 0, len(selected))
 	for _, draft := range selected {
 		input, err := ledgerInput(draft)
 		if err != nil {
@@ -263,7 +316,23 @@ func (s *service) Confirm(ctx context.Context, accountID uint, bookPublicID, job
 			Input   LedgerTransaction `json:"input"`
 		}{JobID: job.PublicID, DraftID: draft.PublicID, Input: input})
 		hash := sha256.Sum256(body)
-		transaction, err := s.ledger.CreateTransaction(ctx, accountID, bookPublicID, job.PublicID+":"+draft.PublicID, hex.EncodeToString(hash[:]), input)
+		prepared = append(prepared, preparedTransaction{draft: draft, input: input, idempotencyKey: job.PublicID + ":" + draft.PublicID, bodyHash: hex.EncodeToString(hash[:])})
+	}
+	inputs := make([]LedgerTransactionValidation, len(prepared))
+	for i := range prepared {
+		inputs[i] = LedgerTransactionValidation{Transaction: prepared[i].input, IdempotencyKey: prepared[i].idempotencyKey, BodyHash: prepared[i].bodyHash}
+	}
+	if err := s.ledger.ValidateTransactions(ctx, accountID, bookPublicID, inputs, job.Status == types.FinanceIngestionJobStatusCompleted); err != nil {
+		return nil, mapLedgerError(err)
+	}
+	transactions := make([]LedgerTransactionResult, 0, len(prepared))
+	for _, item := range prepared {
+		var transaction *LedgerTransactionResult
+		if item.input.Kind == string(types.FinanceTransactionKindRepayment) && item.input.StatementID != "" {
+			transaction, err = s.ledger.RecordStatementRepayment(ctx, accountID, bookPublicID, item.idempotencyKey, item.bodyHash, item.input)
+		} else {
+			transaction, err = s.ledger.CreateTransaction(ctx, accountID, bookPublicID, item.idempotencyKey, item.bodyHash, item.input)
+		}
 		if err != nil {
 			return nil, mapLedgerError(err)
 		}
@@ -339,12 +408,21 @@ func (s *service) jobResponse(ctx context.Context, accountID uint, bookPublicID 
 	response := &JobResponse{
 		ID:           job.PublicID,
 		Kind:         string(job.Kind),
+		Source:       string(job.Source),
 		Status:       string(job.Status),
 		Progress:     job.Progress,
 		Attempt:      job.Attempt,
+		CreatedAt:    job.CreatedAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt:    job.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		ErrorCode:    job.ErrorCode,
 		ErrorMessage: job.ErrorMessage,
 		Drafts:       make([]DraftResponse, len(drafts)),
+	}
+	if job.NextAttemptAt != nil {
+		response.NextAttemptAt = job.NextAttemptAt.UTC().Format(time.RFC3339Nano)
+	}
+	if job.ErrorCode != "" || job.ErrorMessage != "" {
+		response.Error = &JobErrorResponse{Code: job.ErrorCode, Message: job.ErrorMessage}
 	}
 	for i := range drafts {
 		response.Drafts[i] = *draftResponse(&drafts[i])
@@ -354,15 +432,22 @@ func (s *service) jobResponse(ctx context.Context, accountID uint, bookPublicID 
 
 func mergeDraft(current types.FinanceIngestionDraft, patch DraftPatchRequest) (financeingestion.DraftInput, error) {
 	input := financeingestion.DraftInput{
-		Merchant:         current.Merchant,
-		Note:             current.Note,
-		AmountFen:        current.AmountFen,
-		OccurredAt:       current.OccurredAt,
-		AccountPublicID:  current.AccountPublicID,
-		CategoryPublicID: current.CategoryPublicID,
-		ConfidenceBPS:    current.ConfidenceBPS,
-		DuplicateOf:      current.DuplicateOf,
-		Selected:         current.Selected,
+		Kind:                       current.Kind,
+		Merchant:                   current.Merchant,
+		Note:                       current.Note,
+		AmountFen:                  current.AmountFen,
+		OccurredAt:                 current.OccurredAt,
+		AccountPublicID:            current.AccountPublicID,
+		DestinationAccountPublicID: current.DestinationAccountPublicID,
+		CategoryPublicID:           current.CategoryPublicID,
+		SuggestedCategoryName:      current.SuggestedCategoryName,
+		StatementPublicID:          current.StatementPublicID,
+		ConfidenceBPS:              current.ConfidenceBPS,
+		DuplicateOf:                current.DuplicateOf,
+		Selected:                   current.Selected,
+	}
+	if patch.Kind != nil {
+		input.Kind = types.FinanceTransactionKind(strings.TrimSpace(*patch.Kind))
 	}
 	if patch.Merchant != nil {
 		input.Merchant = strings.TrimSpace(*patch.Merchant)
@@ -384,8 +469,17 @@ func mergeDraft(current types.FinanceIngestionDraft, patch DraftPatchRequest) (f
 	if patch.AccountPublicID != nil {
 		input.AccountPublicID = strings.TrimSpace(*patch.AccountPublicID)
 	}
+	if patch.DestinationAccountPublicID != nil {
+		input.DestinationAccountPublicID = strings.TrimSpace(*patch.DestinationAccountPublicID)
+	}
 	if patch.CategoryPublicID != nil {
 		input.CategoryPublicID = strings.TrimSpace(*patch.CategoryPublicID)
+		if input.CategoryPublicID != "" {
+			input.SuggestedCategoryName = ""
+		}
+	}
+	if patch.StatementPublicID != nil {
+		input.StatementPublicID = strings.TrimSpace(*patch.StatementPublicID)
 	}
 	if patch.ConfidenceBPS != nil {
 		input.ConfidenceBPS = *patch.ConfidenceBPS
@@ -401,38 +495,133 @@ func mergeDraft(current types.FinanceIngestionDraft, patch DraftPatchRequest) (f
 }
 
 func ledgerInput(draft types.FinanceIngestionDraft) (LedgerTransaction, error) {
-	if strings.TrimSpace(draft.Merchant) == "" || draft.AmountFen <= 0 || draft.OccurredAt == nil || strings.TrimSpace(draft.AccountPublicID) == "" {
-		return LedgerTransaction{}, encode.NewFinanceError(encode.FinanceValidation, "请补全商户、金额、时间和账户后再确认")
+	if strings.TrimSpace(draft.Merchant) == "" || draft.AmountFen <= 0 || draft.OccurredAt == nil {
+		return LedgerTransaction{}, encode.NewFinanceError(encode.FinanceValidation, "请补全摘要、金额和时间后再确认")
 	}
-	return LedgerTransaction{
-		Merchant:        draft.Merchant,
-		Note:            draft.Note,
-		Kind:            "expense",
-		AmountFen:       draft.AmountFen,
-		SourceAccountID: draft.AccountPublicID,
-		CategoryID:      draft.CategoryPublicID,
-		OccurredAt:      draft.OccurredAt.UTC(),
-	}, nil
+	input := LedgerTransaction{
+		Merchant:             draft.Merchant,
+		Note:                 draft.Note,
+		Kind:                 string(draft.Kind),
+		AmountFen:            draft.AmountFen,
+		SourceAccountID:      draft.AccountPublicID,
+		DestinationAccountID: draft.DestinationAccountPublicID,
+		CategoryID:           draft.CategoryPublicID,
+		StatementID:          draft.StatementPublicID,
+		OccurredAt:           draft.OccurredAt.UTC(),
+	}
+	switch draft.Kind {
+	case types.FinanceTransactionKindExpense:
+		if input.SourceAccountID == "" || input.CategoryID == "" {
+			return LedgerTransaction{}, encode.NewFinanceError(encode.FinanceValidation, "支出需要选择付款账户和支出分类")
+		}
+	case types.FinanceTransactionKindIncome:
+		if input.SourceAccountID == "" || input.CategoryID == "" {
+			return LedgerTransaction{}, encode.NewFinanceError(encode.FinanceValidation, "收入需要选择入账账户和收入分类")
+		}
+	case types.FinanceTransactionKindRefund:
+		if input.SourceAccountID == "" || input.CategoryID == "" {
+			return LedgerTransaction{}, encode.NewFinanceError(encode.FinanceValidation, "退款需要选择入账账户和原支出分类")
+		}
+	case types.FinanceTransactionKindTransfer:
+		if input.SourceAccountID == "" || input.DestinationAccountID == "" || input.SourceAccountID == input.DestinationAccountID {
+			return LedgerTransaction{}, encode.NewFinanceError(encode.FinanceValidation, "转账需要选择不同的来源账户和目标账户")
+		}
+	case types.FinanceTransactionKindRepayment:
+		if input.SourceAccountID == "" || input.DestinationAccountID == "" || input.SourceAccountID == input.DestinationAccountID {
+			return LedgerTransaction{}, encode.NewFinanceError(encode.FinanceValidation, "还款需要选择不同的还款账户和信用卡或贷款账户")
+		}
+	default:
+		return LedgerTransaction{}, encode.NewFinanceError(encode.FinanceValidation, "交易类型无效")
+	}
+	if input.StatementID != "" && draft.Kind != types.FinanceTransactionKindRepayment {
+		return LedgerTransaction{}, encode.NewFinanceError(encode.FinanceValidation, "只有还款可以关联账单")
+	}
+	return input, nil
 }
 
 func draftResponse(draft *types.FinanceIngestionDraft) *DraftResponse {
 	response := &DraftResponse{
-		ID:               draft.PublicID,
-		Merchant:         draft.Merchant,
-		Note:             draft.Note,
-		AmountFen:        draft.AmountFen,
-		AccountPublicID:  draft.AccountPublicID,
-		CategoryPublicID: draft.CategoryPublicID,
-		ConfidenceBPS:    draft.ConfidenceBPS,
-		Confidence:       float64(draft.ConfidenceBPS) / 10000,
-		DuplicateOf:      draft.DuplicateOf,
-		Selected:         draft.Selected,
-		Version:          draft.Version,
+		ID:                         draft.PublicID,
+		Kind:                       string(draft.Kind),
+		Merchant:                   draft.Merchant,
+		Note:                       draft.Note,
+		AmountFen:                  draft.AmountFen,
+		AccountPublicID:            draft.AccountPublicID,
+		DestinationAccountPublicID: draft.DestinationAccountPublicID,
+		CategoryPublicID:           draft.CategoryPublicID,
+		SuggestedCategoryName:      draft.SuggestedCategoryName,
+		StatementPublicID:          draft.StatementPublicID,
+		ConfidenceBPS:              draft.ConfidenceBPS,
+		Confidence:                 float64(draft.ConfidenceBPS) / 10000,
+		DuplicateOf:                draft.DuplicateOf,
+		Selected:                   draft.Selected,
+		Version:                    draft.Version,
 	}
 	if draft.OccurredAt != nil {
 		response.OccurredAt = draft.OccurredAt.UTC().Format(time.RFC3339Nano)
 	}
 	return response
+}
+
+func jobSummaryResponse(job *types.FinanceIngestionJob) JobSummaryResponse {
+	response := JobSummaryResponse{
+		ID:           job.PublicID,
+		Kind:         string(job.Kind),
+		Source:       string(job.Source),
+		Status:       string(job.Status),
+		Progress:     job.Progress,
+		Attempt:      job.Attempt,
+		CreatedAt:    job.CreatedAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt:    job.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		ErrorCode:    job.ErrorCode,
+		ErrorMessage: job.ErrorMessage,
+	}
+	if job.NextAttemptAt != nil {
+		response.NextAttemptAt = job.NextAttemptAt.UTC().Format(time.RFC3339Nano)
+	}
+	if job.ErrorCode != "" || job.ErrorMessage != "" {
+		response.Error = &JobErrorResponse{Code: job.ErrorCode, Message: job.ErrorMessage}
+	}
+	return response
+}
+
+func normalizeRecognitionSource(input CreateInput) (types.FinanceIngestionJobSource, error) {
+	source := types.FinanceIngestionJobSource(strings.TrimSpace(input.Source))
+	if source == "" {
+		if strings.TrimSpace(input.Text) != "" {
+			source = types.FinanceIngestionJobSourceClipboard
+		} else {
+			source = types.FinanceIngestionJobSourceScreenshot
+		}
+	}
+	switch source {
+	case types.FinanceIngestionJobSourceClipboard:
+		if strings.TrimSpace(input.Text) == "" || len(input.Data) != 0 {
+			return "", encode.NewFinanceError(encode.FinanceValidation, "剪贴板来源必须提供文本")
+		}
+	case types.FinanceIngestionJobSourceScreenshot:
+		if len(input.Data) == 0 || strings.TrimSpace(input.Text) != "" {
+			return "", encode.NewFinanceError(encode.FinanceValidation, "截图来源必须提供文件")
+		}
+	case types.FinanceIngestionJobSourceCamera:
+		mediaType, _, err := mime.ParseMediaType(strings.TrimSpace(input.MIMEType))
+		mediaType = strings.ToLower(mediaType)
+		if err != nil || (mediaType != "image/png" && mediaType != "image/jpeg") || len(input.Data) == 0 || strings.TrimSpace(input.Text) != "" {
+			return "", encode.NewFinanceError(encode.FinanceValidation, "相机来源必须提供图片")
+		}
+	default:
+		return "", encode.NewFinanceError(encode.FinanceValidation, "source 必须是 screenshot、camera 或 clipboard")
+	}
+	return source, nil
+}
+
+func validListStatus(status types.FinanceIngestionJobStatus) bool {
+	switch status {
+	case types.FinanceIngestionJobStatusQueued, types.FinanceIngestionJobStatusProcessing, types.FinanceIngestionJobStatusNeedsReview, types.FinanceIngestionJobStatusCompleted, types.FinanceIngestionJobStatusFailed, types.FinanceIngestionJobStatusCancelled:
+		return true
+	default:
+		return false
+	}
 }
 
 func mapRepositoryError(err error) error {

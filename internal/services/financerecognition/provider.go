@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 func validateConfig(config Config) error {
@@ -107,8 +108,14 @@ func inputMediaType(declared, dataURL string) (string, error) {
 }
 
 func validateCandidate(candidate rawCandidate) (Candidate, error) {
+	kind := strings.TrimSpace(candidate.Kind)
+	switch kind {
+	case "expense", "income", "transfer", "repayment", "refund":
+	default:
+		return Candidate{}, ErrInvalidResponse
+	}
 	merchant := strings.TrimSpace(candidate.Merchant)
-	if merchant == "" || len(merchant) > 128 || candidate.AmountFen <= 0 || candidate.ConfidenceBPS < 0 || candidate.ConfidenceBPS > 10000 {
+	if merchant == "" || utf8.RuneCountInString(merchant) > 128 || candidate.AmountFen <= 0 || candidate.ConfidenceBPS < 0 || candidate.ConfidenceBPS > 10000 {
 		return Candidate{}, ErrInvalidResponse
 	}
 	occurredAt, err := parseISOTime(candidate.OccurredAt)
@@ -116,26 +123,22 @@ func validateCandidate(candidate rawCandidate) (Candidate, error) {
 		return Candidate{}, ErrInvalidResponse
 	}
 	note := strings.TrimSpace(candidate.Note)
-	if len(note) > 512 || len(candidate.AccountPublicID) > 36 || len(candidate.CategoryPublicID) > 36 {
+	accountRef := strings.TrimSpace(candidate.AccountRef)
+	categoryRef := strings.TrimSpace(candidate.CategoryRef)
+	suggestedCategoryName := strings.TrimSpace(candidate.SuggestedCategoryName)
+	if utf8.RuneCountInString(note) > 512 || utf8.RuneCountInString(accountRef) > 64 || utf8.RuneCountInString(categoryRef) > 64 || utf8.RuneCountInString(suggestedCategoryName) > 64 {
 		return Candidate{}, ErrInvalidResponse
 	}
-	var duplicateOf *string
-	if candidate.DuplicateOf != nil {
-		value := strings.TrimSpace(*candidate.DuplicateOf)
-		if value == "" || len(value) > 36 {
-			return Candidate{}, ErrInvalidResponse
-		}
-		duplicateOf = &value
-	}
 	return Candidate{
-		Merchant:         merchant,
-		Note:             note,
-		AmountFen:        candidate.AmountFen,
-		OccurredAt:       occurredAt,
-		AccountPublicID:  strings.TrimSpace(candidate.AccountPublicID),
-		CategoryPublicID: strings.TrimSpace(candidate.CategoryPublicID),
-		ConfidenceBPS:    candidate.ConfidenceBPS,
-		DuplicateOf:      duplicateOf,
+		Kind:                  kind,
+		Merchant:              merchant,
+		Note:                  note,
+		AmountFen:             candidate.AmountFen,
+		OccurredAt:            occurredAt,
+		ConfidenceBPS:         candidate.ConfidenceBPS,
+		AccountRef:            accountRef,
+		CategoryRef:           categoryRef,
+		SuggestedCategoryName: suggestedCategoryName,
 	}, nil
 }
 
@@ -168,12 +171,13 @@ type filePart struct {
 }
 
 type rawCandidate struct {
-	Merchant         string  `json:"merchant"`
-	Note             string  `json:"note"`
-	AmountFen        int64   `json:"amountFen"`
-	OccurredAt       string  `json:"occurredAt"`
-	AccountPublicID  string  `json:"accountPublicId"`
-	CategoryPublicID string  `json:"categoryPublicId"`
-	ConfidenceBPS    int     `json:"confidenceBps"`
-	DuplicateOf      *string `json:"duplicateOf"`
+	Kind                  string `json:"kind"`
+	Merchant              string `json:"merchant"`
+	Note                  string `json:"note"`
+	AmountFen             int64  `json:"amountFen"`
+	OccurredAt            string `json:"occurredAt"`
+	ConfidenceBPS         int    `json:"confidenceBps"`
+	AccountRef            string `json:"accountRef"`
+	CategoryRef           string `json:"categoryRef"`
+	SuggestedCategoryName string `json:"suggestedCategoryName"`
 }

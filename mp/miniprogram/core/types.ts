@@ -2,7 +2,7 @@ export type ISODateTime = string
 export type MoneyFen = number
 
 export interface Capabilities {
-  recognition: { enabled: boolean; maxUploadBytes: number }
+  recognition: { enabled: boolean; maxUploadBytes: number; schemaVersion: number; supportedKinds: TransactionKind[]; jobInbox?: boolean; referenceMatching?: boolean; categorySuggestions?: boolean }
   import: { csv: boolean; xlsx: boolean; pdf: boolean }
   rules: boolean
   recurring: boolean
@@ -17,7 +17,8 @@ export interface Book { id: string; name: string; kind: 'personal' | 'family'; r
 export interface Entitlements { plan: 'free' | 'pro'; recognitionUsed: number; recognitionLimit: number; importUsed: number; importLimit: number; expiresAt?: ISODateTime }
 export interface SafeToSpend { amountFen: MoneyFen; status: 'ready' | 'insufficient_data'; incomeFen: MoneyFen; fixedCostsFen: MoneyFen; cardRepaymentsFen: MoneyFen; goalContributionFen: MoneyFen; daysRemaining: number; explanation: string }
 export interface TaskItem { id: string; title: string; detail: string; tone: 'normal' | 'warning' | 'danger'; route: string }
-export interface Transaction { id: string; merchant: string; category: string; amountFen: MoneyFen; accountName: string; occurredAt: ISODateTime; status: 'confirmed' | 'pending' | 'duplicate'; note?: string; kind?: 'expense' | 'income' | 'transfer' | 'repayment'; sourceAccountId?: string; destinationAccountId?: string; categoryId?: string; version?: number; deletedAt?: ISODateTime }
+export type TransactionKind = 'expense' | 'income' | 'transfer' | 'repayment' | 'refund'
+export interface Transaction { id: string; merchant: string; category: string; amountFen: MoneyFen; accountName: string; occurredAt: ISODateTime; status: 'confirmed' | 'pending' | 'duplicate'; note?: string; kind?: TransactionKind; sourceAccountId?: string; destinationAccountId?: string; categoryId?: string; version?: number; deletedAt?: ISODateTime }
 export interface TransactionPage { items: Transaction[]; nextCursor?: string }
 export interface HomeSnapshot { book: Book; safeToSpend: SafeToSpend; tasks: TaskItem[]; recentTransactions: Transaction[]; weeklySpentFen: MoneyFen }
 export interface Category { id: string; name: string; kind: string }
@@ -32,10 +33,11 @@ export interface CalendarView { month: string; timezone: string; items: Timeline
 export interface TimelineView { from: string; to: string; timezone: string; items: TimelineEvent[] }
 export type IngestionJobStatus = 'queued' | 'processing' | 'needs_review' | 'completed' | 'failed' | 'cancelled'
 export type RecognitionStatus = IngestionJobStatus | 'uploading' | 'succeeded' | 'canceled'
-export interface TransactionDraft { id: string; merchant: string; note?: string; amountFen: MoneyFen; occurredAt?: ISODateTime; accountPublicId?: string; categoryPublicId?: string; category?: string; confidenceBps?: number; confidence: number; duplicateOf?: string; selected: boolean; version: number }
-export interface RecognitionJob { id: string; kind?: string; source?: 'screenshot' | 'camera' | 'clipboard' | 'chat_file' | 'manual'; status: RecognitionStatus; progress: number; attempt: number; drafts: TransactionDraft[]; message: string; errorCode?: string; errorMessage?: string }
+export interface TransactionDraft { id: string; kind: TransactionKind; merchant: string; note?: string; amountFen: MoneyFen; occurredAt?: ISODateTime; accountPublicId?: string; destinationAccountPublicId?: string; categoryPublicId?: string; suggestedCategoryName?: string; statementPublicId?: string; category?: string; confidenceBps?: number; confidence: number; duplicateOf?: string; selected: boolean; version: number }
+export interface RecognitionJobSummary { id: string; kind?: string; source?: 'screenshot' | 'camera' | 'clipboard'; status: RecognitionStatus; progress: number; attempt: number; nextAttemptAt?: ISODateTime; createdAt?: ISODateTime; updatedAt?: ISODateTime; message: string; errorCode?: string; errorMessage?: string }
+export interface RecognitionJob extends RecognitionJobSummary { drafts: TransactionDraft[] }
 export interface RecognitionCreateInput { localPath?: string; text?: string; clipboardText?: string; source?: RecognitionJob['source'] }
-export interface TransactionDraftPatch { version: number; merchant?: string; note?: string; amountFen?: MoneyFen; occurredAt?: ISODateTime; accountPublicId?: string; categoryPublicId?: string; confidenceBps?: number; duplicateOf?: string; selected?: boolean }
+export interface TransactionDraftPatch { version: number; kind?: TransactionKind; merchant?: string; note?: string; amountFen?: MoneyFen; occurredAt?: ISODateTime; accountPublicId?: string; destinationAccountPublicId?: string; categoryPublicId?: string; statementPublicId?: string; confidenceBps?: number; duplicateOf?: string; selected?: boolean }
 export interface RecognitionTransaction { id: string; merchant: string; amountFen: MoneyFen; occurredAt: ISODateTime; status: string }
 export interface RecognitionConfirmResult { job: RecognitionJob; transactions: RecognitionTransaction[] }
 export type ImportSource = 'auto' | 'wechat' | 'alipay' | 'generic'
@@ -48,10 +50,13 @@ export interface ImportPreview { job: ImportJob; drafts: ImportDraft[]; rowError
 export interface ImportMappingInput { source: ImportSource; defaultAccountId?: string; defaultCategoryId?: string; sourceCurrency?: string; mapping: ImportMapping }
 export interface ImportConfirmResult { job: ImportJob; imported: number; skipped: number; failed: number; transactionIds: string[]; rowErrors: Array<{ row: number; field?: string; code: string; message: string }> }
 export interface Budget { id: string; categoryId: string; category: string; limitFen: MoneyFen; spentFen: MoneyFen; period: string }
+export interface BudgetInput { id?: string; categoryId: string; category: string; limitFen: MoneyFen; period: string }
 export interface Goal { id: string; name: string; targetFen: MoneyFen; savedFen: MoneyFen; dueAt: ISODateTime }
+export interface GoalInput { id?: string; name: string; targetFen: MoneyFen; savedFen: MoneyFen; dueAt: ISODateTime }
 export interface WeeklyReport { weekLabel: string; status: 'ready' | 'insufficient_data'; spentFen: MoneyFen; changePercent: number; topCategory: string; insight: string; action: string; categorySummary: Array<{ name: string; amountFen: MoneyFen; percent: number }> }
 export interface AnalyticsSnapshot { title: string; summary: string; points: Array<{ label: string; amountFen: MoneyFen }> }
-export interface Account { id: string; name: string; type: 'cash' | 'debit' | 'credit' | 'loan'; balanceFen: MoneyFen; institution: string; includeInNetWorth: boolean }
+export interface Account { id: string; name: string; type: 'cash' | 'debit' | 'credit' | 'loan'; balanceFen: MoneyFen; institution: string; includeInNetWorth: boolean; lastFour?: string; recognitionAliases?: string[]; typeEditable?: boolean }
+export interface AccountPatch { name?: string; type?: Account['type']; balanceFen?: MoneyFen; institution?: string; includeInNetWorth?: boolean; lastFour?: string; recognitionAliases?: string[] }
 export interface CreditCardStatement { id: string; cardId: string; period: string; dueAt: ISODateTime; totalFen: MoneyFen; paidFen: MoneyFen; status: 'open' | 'partial' | 'paid' | 'overdue' }
 export interface Liability { id: string; name: string; balanceFen: MoneyFen; monthlyPaymentFen: MoneyFen; nextDueAt: ISODateTime }
 export interface LiabilityInput { name: string; balanceFen: MoneyFen; monthlyPaymentFen: MoneyFen; nextDueAt: ISODateTime }

@@ -17,7 +17,8 @@ func RegisterRoutes(r *mux.Router, e Endpoints, auth func(http.Handler) http.Han
 	opt := []kithttp.ServerOption{kithttp.ServerErrorEncoder(encode.FinanceErrorEncoder)}
 	r.Handle("/books/{bookId}/accounts", auth(kithttp.NewServer(e.ListAccounts, decodeEnvelope, encode.FinanceJSONResponse, opt...))).Methods(http.MethodGet)
 	r.Handle("/books/{bookId}/accounts", auth(kithttp.NewServer(e.CreateAccount, decodeAccount, encode.FinanceJSONResponse, opt...))).Methods(http.MethodPost)
-	r.Handle("/books/{bookId}/accounts/{accountId}/rules", auth(kithttp.NewServer(e.UpdateAccount, decodeAccountRule, encode.FinanceJSONResponse, opt...))).Methods(http.MethodPatch)
+	r.Handle("/books/{bookId}/accounts/{accountId}", auth(kithttp.NewServer(e.PatchAccount, decodeAccountPatch, encode.FinanceJSONResponse, opt...))).Methods(http.MethodPatch, http.MethodPut)
+	r.Handle("/books/{bookId}/accounts/{accountId}/rules", auth(kithttp.NewServer(e.UpdateAccount, decodeAccountRule, encode.FinanceJSONResponse, opt...))).Methods(http.MethodPatch, http.MethodPut)
 	r.Handle("/books/{bookId}/categories", auth(kithttp.NewServer(e.ListCategories, decodeEnvelope, encode.FinanceJSONResponse, opt...))).Methods(http.MethodGet)
 	r.Handle("/books/{bookId}/categories", auth(kithttp.NewServer(e.CreateCategory, decodeCategory, encode.FinanceJSONResponse, opt...))).Methods(http.MethodPost)
 	r.Handle("/books/{bookId}/transactions", auth(kithttp.NewServer(e.ListTransactions, decodeEnvelope, encode.FinanceJSONResponse, opt...))).Methods(http.MethodGet)
@@ -45,6 +46,13 @@ func decodeAccount(_ context.Context, r *http.Request) (interface{}, error) {
 func decodeAccountRule(_ context.Context, r *http.Request) (interface{}, error) {
 	v := base(r)
 	if err := json.NewDecoder(r.Body).Decode(&v.AccountRule); err != nil {
+		return nil, encode.NewFinanceError(encode.FinanceValidation, "请求 JSON 无效")
+	}
+	return v, nil
+}
+func decodeAccountPatch(_ context.Context, r *http.Request) (interface{}, error) {
+	v := base(r)
+	if err := json.NewDecoder(r.Body).Decode(&v.AccountPatch); err != nil {
 		return nil, encode.NewFinanceError(encode.FinanceValidation, "请求 JSON 无效")
 	}
 	return v, nil

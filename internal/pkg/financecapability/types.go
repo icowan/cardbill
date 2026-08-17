@@ -1,8 +1,13 @@
 package financecapability
 
 type RecognitionCapability struct {
-	Enabled        bool  `json:"enabled"`
-	MaxUploadBytes int64 `json:"maxUploadBytes"`
+	Enabled             bool     `json:"enabled"`
+	MaxUploadBytes      int64    `json:"maxUploadBytes"`
+	SchemaVersion       int      `json:"schemaVersion"`
+	SupportedKinds      []string `json:"supportedKinds"`
+	JobInbox            bool     `json:"jobInbox,omitempty"`
+	ReferenceMatching   bool     `json:"referenceMatching,omitempty"`
+	CategorySuggestions bool     `json:"categorySuggestions,omitempty"`
 }
 
 type ImportCapability struct {

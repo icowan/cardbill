@@ -1,14 +1,122 @@
-import type { Account, Category, RecognitionCreateInput, RecognitionJob, TransactionDraft } from '../../../core/types'
+import type { Account, Category, CategoryRule, CreditCardStatement, RecognitionCreateInput, RecognitionJob, RecognitionJobSummary, TransactionDraft, TransactionDraftPatch, TransactionKind } from '../../../core/types'
+import { activeRecognitionJobStorageKey, recognitionCategoryFromRule, recognitionJobDisposition, RECOGNITION_POLL_DURATION_MS, recognitionPollInterval, selectRecognitionOptionID, shouldClearActiveRecognitionJob, shouldPauseRecognitionPolling, supportsRecognitionSchema } from '../../../core/recognition-job-lifecycle'
+import { ConcurrentTaskQueue, groupRecognitionJobs, RECOGNITION_INBOX_POLL_INTERVAL_MS, RECOGNITION_UPLOAD_CONCURRENCY } from '../../../core/recognition-inbox'
 import { formatMoney } from '../../../utils/format'
 
 const app = getApp<IAppOption>()
 const wait = (milliseconds: number): Promise<void> => new Promise(resolve => setTimeout(resolve, milliseconds))
-type DraftRow = TransactionDraft & { amountText: string; confidenceText: string; accountLabel: string; categoryLabel: string; accountIndex: number; categoryIndex: number }
+type PickerOption = { id: string; name: string }
+type InboxJobRow = RecognitionJobSummary & { sourceLabel: string; statusLabel: string; timeLabel: string }
+type CaptureSubmission = { id: string; label: string; status: 'waiting' | 'uploading' | 'queued' | 'failed'; statusText: string }
+type DraftRow = TransactionDraft & {
+  amountText: string
+  confidenceText: string
+  kindLabel: string
+  requiresCategory: boolean
+  requiresDestination: boolean
+  canLinkStatement: boolean
+  accountLabel: string
+  destinationAccountLabel: string
+  categoryLabel: string
+  statementLabel: string
+  accountIndex: number
+  destinationAccountIndex: number
+  categoryIndex: number
+  statementIndex: number
+  accountOptions: PickerOption[]
+  destinationAccountOptions: PickerOption[]
+  categoryOptions: PickerOption[]
+  statementOptions: PickerOption[]
+}
+const transactionKindLabels: Record<TransactionKind, string> = { expense: '支出', income: '收入', transfer: '转账', repayment: '还款', refund: '退款' }
+let capturePageActive = false
+let imageChooserOpen = false
+let recognitionPollSequence = 0
+let inboxPollSequence = 0
+let capturePageToken = 0
+let captureSubmissionSequence = 0
+const recognitionSubmissionQueue = new ConcurrentTaskQueue(RECOGNITION_UPLOAD_CONCURRENCY)
+const recognitionSourceLabels: Record<string, string> = { screenshot: '支付截图', camera: '小票照片', clipboard: '支付通知', chat_file: '聊天文件', manual: '手动内容' }
+const recognitionStatusLabels: Record<string, string> = { queued: '排队中', uploading: '上传中', processing: '识别中', needs_review: '待确认', completed: '已完成', succeeded: '已完成', failed: '失败', cancelled: '已取消', canceled: '已取消' }
+
+function inboxRow(job: RecognitionJobSummary): InboxJobRow {
+  const time = job.updatedAt || job.createdAt || ''
+  return { ...job, sourceLabel: recognitionSourceLabels[job.source || ''] || '识别任务', statusLabel: recognitionStatusLabels[job.status] || job.status, timeLabel: time ? time.replace('T', ' ').slice(0, 16) : '' }
+}
+
+function options(items: Array<{ id: string; name: string }>, placeholder: string): PickerOption[] {
+  return [{ id: '', name: placeholder }, ...items.map(item => ({ id: item.id, name: item.name }))]
+}
+
+function buildDraftRow(draftValue: TransactionDraft, accounts: Account[], categories: Category[], rules: CategoryRule[], statements: CreditCardStatement[]): DraftRow {
+  const kind = draftValue.kind || 'expense'
+  const draft = { ...draftValue, kind }
+  const sourceAccounts = kind === 'repayment' ? accounts.filter(account => account.type === 'cash' || account.type === 'debit') : accounts
+  const accountPublicId = selectRecognitionOptionID(sourceAccounts, draft.accountPublicId, true)
+  const destinationAccounts = kind === 'repayment'
+    ? accounts.filter(account => (account.type === 'credit' || account.type === 'loan') && account.id !== accountPublicId)
+    : kind === 'transfer' ? accounts.filter(account => account.id !== accountPublicId) : []
+  const destinationAccountPublicId = selectRecognitionOptionID(destinationAccounts, draft.destinationAccountPublicId, true)
+  const categoryKind = kind === 'income' ? 'income' : kind === 'expense' || kind === 'refund' ? 'expense' : ''
+  const matchingCategories = categoryKind ? categories.filter(category => category.kind === categoryKind) : []
+  const categoryPublicId = categoryKind ? recognitionCategoryFromRule(draft.merchant, draft.categoryPublicId, matchingCategories, rules) : ''
+  const matchingStatements = kind === 'repayment' && destinationAccountPublicId
+    ? statements.filter(statement => statement.cardId === destinationAccountPublicId && statement.status !== 'paid' && statement.totalFen > statement.paidFen)
+    : []
+  const statementPublicId = kind === 'repayment' ? selectRecognitionOptionID(matchingStatements, draft.statementPublicId, true) : ''
+  const accountOptions = options(sourceAccounts, '请选择账户')
+  const destinationAccountOptions = options(destinationAccounts, kind === 'repayment' ? '请选择信用卡或贷款账户' : '请选择目标账户')
+  const categoryOptions = options(matchingCategories, '请选择分类')
+  const statementOptions: PickerOption[] = [{ id: '', name: '不关联账单' }, ...matchingStatements.map(statement => ({ id: statement.id, name: `${statement.period} · 待还 ${formatMoney(statement.totalFen - statement.paidFen)}` }))]
+  const accountIndex = Math.max(0, accountOptions.findIndex(item => item.id === accountPublicId))
+  const destinationAccountIndex = Math.max(0, destinationAccountOptions.findIndex(item => item.id === destinationAccountPublicId))
+  const categoryIndex = Math.max(0, categoryOptions.findIndex(item => item.id === categoryPublicId))
+  const statementIndex = Math.max(0, statementOptions.findIndex(item => item.id === statementPublicId))
+  return {
+    ...draft,
+    accountPublicId,
+    destinationAccountPublicId,
+    categoryPublicId,
+    statementPublicId,
+    amountText: formatMoney(draft.amountFen),
+    confidenceText: `${Math.round(draft.confidence * 100)}%`,
+    kindLabel: transactionKindLabels[kind],
+    requiresCategory: categoryKind !== '',
+    requiresDestination: kind === 'transfer' || kind === 'repayment',
+    canLinkStatement: kind === 'repayment',
+    accountLabel: accountOptions[accountIndex]?.name || '请选择账户',
+    destinationAccountLabel: destinationAccountOptions[destinationAccountIndex]?.name || '请选择目标账户',
+    categoryLabel: categoryOptions[categoryIndex]?.name || '请选择分类',
+    statementLabel: statementOptions[statementIndex]?.name || '不关联账单',
+    accountIndex,
+    destinationAccountIndex,
+    categoryIndex,
+    statementIndex,
+    accountOptions,
+    destinationAccountOptions,
+    categoryOptions,
+    statementOptions,
+  }
+}
+
+function draftValidationMessage(draft: DraftRow): string {
+  if (!draft.merchant.trim() || !Number.isInteger(draft.amountFen) || draft.amountFen <= 0 || !draft.occurredAt) return '请补全摘要、金额和时间'
+  if (!draft.accountPublicId) return draft.kind === 'income' || draft.kind === 'refund' ? '请选择入账账户' : '请选择来源账户'
+  if (draft.requiresCategory && !draft.categoryPublicId) return draft.kind === 'income' ? '请选择收入分类' : draft.kind === 'refund' ? '请选择原支出分类' : '请选择支出分类'
+  if (draft.requiresDestination && (!draft.destinationAccountPublicId || draft.destinationAccountPublicId === draft.accountPublicId)) return draft.kind === 'repayment' ? '请选择不同的还款账户和信用卡或贷款账户' : '请选择不同的来源账户和目标账户'
+  return ''
+}
+
+function draftPatch(draft: DraftRow): TransactionDraftPatch {
+  return { version: draft.version, kind: draft.kind, merchant: draft.merchant.trim(), note: draft.note || '', amountFen: draft.amountFen, occurredAt: draft.occurredAt, accountPublicId: draft.accountPublicId || '', destinationAccountPublicId: draft.destinationAccountPublicId || '', categoryPublicId: draft.categoryPublicId || '', statementPublicId: draft.statementPublicId || '', selected: draft.selected }
+}
 
 Page({
   data: {
-    phase: 'choose' as 'choose' | 'manual' | 'running' | 'review' | 'success' | 'error' | 'canceled',
+    phase: 'choose' as 'choose' | 'clipboard' | 'manual' | 'running' | 'pending' | 'review' | 'success' | 'error' | 'canceled',
     recognitionEnabled: false,
+    jobInboxEnabled: false,
+    categorySuggestionsEnabled: false,
     capabilitiesLoaded: false,
     loadingCapabilities: false,
     capabilityError: '',
@@ -16,6 +124,10 @@ Page({
     progress: 0,
     jobId: '',
     error: '',
+    clipboardText: '',
+    clipboardTextLength: 0,
+    clipboardError: '',
+    readingClipboard: false,
     manualAmount: '',
     manualMerchant: '',
     manualAccounts: [] as string[],
@@ -30,39 +142,123 @@ Page({
     drafts: [] as DraftRow[],
     accounts: [] as Account[],
     categories: [] as Category[],
+    statements: [] as CreditCardStatement[],
     draftBusyId: '',
     confirming: false,
     cancelling: false,
+    pageToken: 0,
+    loadingInbox: false,
+    inboxError: '',
+    reviewJobs: [] as InboxJobRow[],
+    runningJobs: [] as InboxJobRow[],
+    recentJobs: [] as InboxJobRow[],
+    submissions: [] as CaptureSubmission[],
   },
   onLoad(query: Record<string, string>) {
+    capturePageToken += 1
+    capturePageActive = true
+    this.setData({ pageToken: capturePageToken })
     if (query.mode === 'manual') this.setData({ phase: 'manual' })
-    void this.loadCapabilities()
   },
-  onShow() { if (this.data.phase === 'manual') void this.loadManualAccounts(); if (!this.data.capabilitiesLoaded) void this.loadCapabilities() },
-  async loadCapabilities() {
-    const gateway = app.globalData.gateway
-    if (this.data.loadingCapabilities) return
-    if (!gateway) { this.setData({ capabilitiesLoaded: true, capabilityError: '运行时尚未就绪' }); return }
+  onShow() {
+    capturePageActive = true
+    void this.preparePage()
+  },
+  onHide() {
+    if (!shouldPauseRecognitionPolling(imageChooserOpen)) return
+    capturePageActive = false
+    recognitionPollSequence += 1
+    inboxPollSequence += 1
+  },
+  onUnload() { imageChooserOpen = false; capturePageActive = false; recognitionPollSequence += 1; inboxPollSequence += 1; capturePageToken += 1 },
+  async preparePage() {
+    if (this.data.phase === 'manual') void this.loadManualAccounts()
+    const recognitionEnabled = this.data.capabilitiesLoaded ? this.data.recognitionEnabled : await this.loadCapabilities()
+    if (!capturePageActive || this.data.phase === 'manual' || !['choose', 'running', 'pending', 'review', 'error'].includes(this.data.phase)) return
+    const activeJobId = this.readActiveJob()
+    if (!recognitionEnabled) {
+      if (activeJobId) this.setData({ phase: 'pending', jobId: activeJobId, statusText: `${this.data.capabilityError || '暂时无法确认服务端识别能力'}，识别任务仍会保留` })
+      return
+    }
+    if (this.data.jobInboxEnabled) {
+      await this.refreshInbox()
+      return
+    }
+    await this.resumeActiveJob()
+  },
+  async loadCapabilities(): Promise<boolean> {
+    if (this.data.loadingCapabilities) return this.data.recognitionEnabled
     this.setData({ loadingCapabilities: true })
+    try { await app.globalData.runtimeReady } catch (_error) { /* bootstrapError is presented below */ }
+    const gateway = app.globalData.gateway
+    if (!gateway) { this.setData({ capabilitiesLoaded: true, loadingCapabilities: false, capabilityError: app.globalData.bootstrapError || '运行时尚未就绪' }); return false }
     const storeCapabilities = app.globalData.store?.capabilities
-    if (storeCapabilities) { this.setData({ recognitionEnabled: storeCapabilities.recognition.enabled, capabilitiesLoaded: true, loadingCapabilities: false }); return }
+    if (storeCapabilities) {
+      const compatible = supportsRecognitionSchema(storeCapabilities.recognition)
+      const recognitionEnabled = storeCapabilities.recognition.enabled && compatible
+      this.setData({ recognitionEnabled, jobInboxEnabled: recognitionEnabled && storeCapabilities.recognition.jobInbox === true, categorySuggestionsEnabled: recognitionEnabled && storeCapabilities.recognition.categorySuggestions === true, capabilitiesLoaded: true, loadingCapabilities: false, capabilityError: compatible ? '' : '服务端识别协议版本不匹配，请先升级服务端' })
+      return recognitionEnabled
+    }
     const result = await gateway.capabilities.get()
-    this.setData(result.ok ? { recognitionEnabled: result.data.recognition.enabled, capabilitiesLoaded: true, loadingCapabilities: false, capabilityError: '' } : { recognitionEnabled: false, capabilitiesLoaded: true, loadingCapabilities: false, capabilityError: result.message })
+    if (!result.ok) { this.setData({ recognitionEnabled: false, capabilitiesLoaded: true, loadingCapabilities: false, capabilityError: result.message }); return false }
+    const compatible = supportsRecognitionSchema(result.data.recognition)
+    const recognitionEnabled = result.data.recognition.enabled && compatible
+    this.setData({ recognitionEnabled, jobInboxEnabled: recognitionEnabled && result.data.recognition.jobInbox === true, categorySuggestionsEnabled: recognitionEnabled && result.data.recognition.categorySuggestions === true, capabilitiesLoaded: true, loadingCapabilities: false, capabilityError: compatible ? '' : '服务端识别协议版本不匹配，请先升级服务端' })
+    return recognitionEnabled
   },
-  async chooseImage(event: WechatMiniprogram.BaseEvent) {
+  chooseImage(event: WechatMiniprogram.BaseEvent) {
     const source = event.currentTarget.dataset.source as 'screenshot' | 'camera'
+    imageChooserOpen = true
+    wx.chooseImage({
+      count: this.data.jobInboxEnabled && source === 'screenshot' ? 9 : 1,
+      sizeType: ['compressed'],
+      sourceType: source === 'camera' ? ['camera'] : ['album'],
+      success: result => {
+        imageChooserOpen = false
+        const localPaths = result.tempFilePaths.filter(path => path)
+        if (!localPaths.length) { this.setData({ phase: 'error', error: '没有读取到所选图片，请重试' }); return }
+        if (this.data.jobInboxEnabled) this.enqueueRecognitionInputs(localPaths.map(localPath => ({ source, localPath })))
+        else void this.start({ source, localPath: localPaths[0] })
+      },
+      fail: error => {
+        imageChooserOpen = false
+        const message = error.errMsg || ''
+        if (message.includes('cancel')) {
+          if (this.data.jobInboxEnabled) return
+          this.setData({ phase: 'canceled', statusText: '已取消选择，没有创建识别任务' })
+          return
+        }
+        this.setData({ phase: 'error', error: source === 'camera' ? '无法打开相机，请检查相机权限后重试' : '无法打开相册，请检查照片权限后重试' })
+      },
+    })
+  },
+  showClipboardEditor() { this.setData({ phase: 'clipboard', error: '', clipboardError: '' }) },
+  inputClipboardText(event: WechatMiniprogram.Input) {
+    const clipboardText = event.detail.value
+    this.setData({ clipboardText, clipboardTextLength: clipboardText.length, clipboardError: '' })
+  },
+  async pasteClipboard() {
+    if (this.data.readingClipboard) return
+    this.setData({ readingClipboard: true, clipboardError: '' })
     try {
-      const result = await wx.chooseMedia({ count: 1, mediaType: ['image'], sourceType: source === 'camera' ? ['camera'] : ['album'] })
-      await this.start({ source, localPath: result.tempFiles[0]?.tempFilePath })
-    } catch (_error) { this.setData({ phase: 'canceled', statusText: '已取消选择，没有创建识别任务' }) }
+      const result = await wx.getClipboardData()
+      const clipboardText = result.data || ''
+      this.setData({ clipboardText, clipboardTextLength: clipboardText.length, readingClipboard: false, clipboardError: clipboardText.trim() ? '' : '剪贴板里没有可识别的文字' })
+    } catch (_error) {
+      this.setData({ readingClipboard: false, clipboardError: '无法读取剪贴板，请检查权限后重试' })
+    }
   },
-  async chooseChatFile() {
-    try { const result = await wx.chooseMessageFile({ count: 1, type: 'image' }); await this.start({ source: 'chat_file', localPath: result.tempFiles[0]?.path }) }
-    catch (_error) { this.setData({ phase: 'canceled', statusText: '已取消选择聊天文件' }) }
-  },
-  async paste() {
-    try { const result = await wx.getClipboardData(); await this.start({ source: 'clipboard', clipboardText: result.data }) }
-    catch (_error) { this.setData({ phase: 'error', error: '无法读取剪贴板，请检查权限后重试' }) }
+  async recognizeClipboard() {
+    const clipboardText = this.data.clipboardText.trim()
+    if (!clipboardText) { this.setData({ clipboardError: '请先输入或粘贴支付通知' }); return }
+    this.setData({ clipboardError: '' })
+    if (this.data.jobInboxEnabled) {
+      this.setData({ phase: 'choose', clipboardText: '', clipboardTextLength: 0, statusText: '' })
+      this.enqueueRecognitionInputs([{ source: 'clipboard', clipboardText }])
+      wx.showToast({ title: '已加入识别队列', icon: 'success' })
+      return
+    }
+    await this.start({ source: 'clipboard', clipboardText })
   },
   showManual() { this.setData({ phase: 'manual' }); void this.loadManualAccounts() },
   inputAmount(event: WechatMiniprogram.Input) { this.setData({ manualAmount: event.detail.value }) },
@@ -107,6 +303,70 @@ Page({
     if (!result.ok) { this.setData({ savingManual: false, phase: 'error', error: result.message }); return }
     this.setData({ savingManual: false, phase: 'success', statusText: '这笔已经记到账里' })
   },
+  enqueueRecognitionInputs(inputs: RecognitionCreateInput[]) {
+    if (!inputs.length) return
+    const bookId = app.globalData.store?.currentBookId || ''
+    const submissions = inputs.map(input => {
+      captureSubmissionSequence += 1
+      const source = input.source || (input.clipboardText !== undefined ? 'clipboard' : 'screenshot')
+      return { input, row: { id: `capture-${captureSubmissionSequence}`, label: recognitionSourceLabels[source] || '识别内容', status: 'waiting' as const, statusText: '等待上传' } }
+    })
+    this.setData({ submissions: [...submissions.map(item => item.row), ...this.data.submissions].slice(0, 20), error: '' })
+    submissions.forEach(item => {
+      void recognitionSubmissionQueue.enqueue(async () => {
+        this.updateSubmission(item.row.id, { status: 'uploading', statusText: item.input.localPath ? '正在上传' : '正在提交' })
+        const gateway = app.globalData.gateway
+        if (!gateway) { this.updateSubmission(item.row.id, { status: 'failed', statusText: '运行时尚未就绪' }); return }
+        if (!bookId || app.globalData.store?.currentBookId !== bookId) { this.updateSubmission(item.row.id, { status: 'failed', statusText: '账本已切换，请在当前账本重新提交' }); return }
+        const created = await gateway.recognitionJobs.create(item.input)
+        if (!created.ok) { this.updateSubmission(item.row.id, { status: 'failed', statusText: created.message }); return }
+        this.updateSubmission(item.row.id, { status: 'queued', statusText: '已进入后台识别' })
+        if (capturePageActive && this.isCurrentPageInstance()) await this.refreshInbox()
+      })
+    })
+  },
+  updateSubmission(id: string, patch: Partial<CaptureSubmission>) {
+    if (!this.isCurrentPageInstance()) return
+    this.setData({ submissions: this.data.submissions.map(item => item.id === id ? { ...item, ...patch } : item) })
+  },
+  isCurrentPageInstance(): boolean { return this.data.pageToken === capturePageToken },
+  async refreshInbox() {
+    const gateway = app.globalData.gateway
+    if (!gateway || !this.data.jobInboxEnabled || !capturePageActive) return
+    const sequence = ++inboxPollSequence
+    this.setData({ loadingInbox: true })
+    const [reviewResult, runningResult, recentResult] = await Promise.all([
+      gateway.recognitionJobs.list({ statuses: ['needs_review'], limit: 50 }),
+      gateway.recognitionJobs.list({ statuses: ['queued', 'processing'], limit: 50 }),
+      gateway.recognitionJobs.list({ statuses: ['failed', 'completed', 'cancelled'], limit: 10 }),
+    ])
+    if (!capturePageActive || sequence !== inboxPollSequence || !this.isCurrentPageInstance()) return
+    if (!reviewResult.ok) { this.setData({ loadingInbox: false, inboxError: reviewResult.message }); return }
+    if (!runningResult.ok) { this.setData({ loadingInbox: false, inboxError: runningResult.message }); return }
+    if (!recentResult.ok) { this.setData({ loadingInbox: false, inboxError: recentResult.message }); return }
+    const jobs = [...reviewResult.data, ...runningResult.data, ...recentResult.data]
+    const groups = groupRecognitionJobs(jobs)
+    const activeJobId = this.readActiveJob()
+    if (activeJobId && jobs.some(job => job.id === activeJobId)) this.clearActiveJob()
+    this.setData({ loadingInbox: false, inboxError: '', reviewJobs: groups.review.map(inboxRow), runningJobs: groups.running.map(inboxRow), recentJobs: groups.recent.map(inboxRow) })
+    if (groups.running.length) {
+      setTimeout(() => {
+        if (capturePageActive && sequence === inboxPollSequence && this.isCurrentPageInstance()) void this.refreshInbox()
+      }, RECOGNITION_INBOX_POLL_INTERVAL_MS)
+    }
+  },
+  async openInboxJob(event: WechatMiniprogram.BaseEvent) {
+    const gateway = app.globalData.gateway
+    const jobId = String(event.currentTarget.dataset.id || '')
+    if (!gateway || !jobId || this.data.draftBusyId || this.data.confirming) return
+    const sequence = ++recognitionPollSequence
+    this.setData({ phase: 'running', jobId, progress: 0, statusText: '正在读取识别任务', error: '' })
+    const result = await gateway.recognitionJobs.get(jobId)
+    if (!this.isCurrentPoll(sequence)) return
+    if (!result.ok) { this.setData({ phase: 'error', error: result.message }); return }
+    const done = await this.applyJobState(result.data, sequence)
+    if (!done) this.setData({ phase: 'choose' })
+  },
   async start(input: RecognitionCreateInput) {
     const gateway = app.globalData.gateway
     if (!gateway) return
@@ -115,34 +375,98 @@ Page({
     this.setData({ phase: 'running', statusText: '正在创建识别任务', progress: 0, error: '' })
     const created = await gateway.recognitionJobs.create(input)
     if (!created.ok) { this.setData({ phase: 'error', error: created.message }); return }
+    this.persistActiveJob(created.data.id)
     this.setData({ jobId: created.data.id, progress: created.data.progress, statusText: created.data.message })
     await this.poll(created.data)
   },
+  recognitionStorageKey(): string {
+    const store = app.globalData.store
+    return activeRecognitionJobStorageKey(store?.session?.accountId || '', store?.currentBookId || '')
+  },
+  persistActiveJob(jobId: string) {
+    const key = this.recognitionStorageKey()
+    if (key) wx.setStorageSync(key, jobId)
+  },
+  readActiveJob(): string {
+    const key = this.recognitionStorageKey()
+    return key ? String(wx.getStorageSync(key) || '').trim() : ''
+  },
+  clearActiveJob() {
+    const key = this.recognitionStorageKey()
+    if (key) wx.removeStorageSync(key)
+  },
+  async resumeActiveJob() {
+    try { await app.globalData.runtimeReady } catch (_error) { return }
+    if (!capturePageActive) return
+    const gateway = app.globalData.gateway
+    const jobId = this.readActiveJob()
+    if (!gateway || !jobId) return
+    const sequence = ++recognitionPollSequence
+    this.setData({ phase: 'running', jobId, statusText: '正在检查识别任务', error: '' })
+    const result = await gateway.recognitionJobs.get(jobId)
+    if (!this.isCurrentPoll(sequence)) return
+    if (!result.ok) {
+      if (result.code === 'not_found') this.clearActiveJob()
+      this.setData({ phase: result.code === 'not_found' ? 'error' : 'pending', error: result.code === 'not_found' ? result.message : '', statusText: result.code === 'not_found' ? '' : `${result.message}，识别任务仍会保留` })
+      return
+    }
+    await this.pollWithSequence(result.data, sequence)
+  },
+  async checkJob() {
+    if (this.data.loadingCapabilities) return
+    this.setData({ capabilitiesLoaded: false })
+    await this.preparePage()
+  },
   async poll(initial: RecognitionJob) {
+    await this.pollWithSequence(initial, ++recognitionPollSequence)
+  },
+  async pollWithSequence(initial: RecognitionJob, sequence: number) {
     const gateway = app.globalData.gateway
     if (!gateway) return
     let job = initial
-    for (let index = 0; index < 30 && !['needs_review', 'completed', 'succeeded', 'failed', 'cancelled', 'canceled'].includes(job.status); index += 1) {
-      await wait(800)
+    if (await this.applyJobState(job, sequence)) return
+    let elapsedMilliseconds = 0
+    while (elapsedMilliseconds < RECOGNITION_POLL_DURATION_MS) {
+      const interval = recognitionPollInterval(elapsedMilliseconds)
+      await wait(interval)
+      elapsedMilliseconds += interval
+      if (!this.isCurrentPoll(sequence)) return
       const result = await gateway.recognitionJobs.get(job.id)
-      if (!result.ok) { this.setData({ phase: 'error', error: result.message }); return }
+      if (!this.isCurrentPoll(sequence)) return
+      if (!result.ok) {
+        if (result.code === 'not_found') this.clearActiveJob()
+        this.setData({ phase: result.code === 'not_found' ? 'error' : 'pending', error: result.code === 'not_found' ? result.message : '', statusText: result.code === 'not_found' ? '' : `${result.message}，识别任务仍会保留` })
+        return
+      }
       job = result.data
-      this.setData({ progress: job.progress, statusText: job.message })
+      if (await this.applyJobState(job, sequence)) return
     }
-    if (job.status === 'needs_review' || (job.status === 'completed' && job.drafts.length > 0)) { await this.loadDraftReferences(job); return }
-    if (job.status === 'completed' || job.status === 'succeeded') { this.setData({ phase: 'success', statusText: job.message }); return }
-    if (job.status === 'cancelled' || job.status === 'canceled') { this.setData({ phase: 'canceled', statusText: job.message }); return }
-    if (job.status === 'failed') { this.setData({ phase: 'error', error: job.errorMessage || job.message }); return }
-    this.setData({ phase: 'error', error: '识别任务处理时间较长，请稍后重新打开查看状态' })
+    if (this.isCurrentPoll(sequence)) this.setData({ phase: 'pending', statusText: '识别任务仍在后台处理，可以稍后重新检查' })
   },
-  async loadDraftReferences(job: RecognitionJob) {
+  isCurrentPoll(sequence: number): boolean { return capturePageActive && sequence === recognitionPollSequence },
+  async applyJobState(job: RecognitionJob, sequence: number): Promise<boolean> {
+    if (!this.isCurrentPoll(sequence)) return true
+    this.setData({ jobId: job.id, progress: job.progress, statusText: job.message })
+    const disposition = recognitionJobDisposition(job.status)
+    if (disposition === 'running') return false
+    if (shouldClearActiveRecognitionJob(job.status)) this.clearActiveJob()
+    if (disposition === 'review') { await this.loadDraftReferences(job, sequence); return true }
+    if (disposition === 'success') { this.setData({ phase: 'success', statusText: job.message }); return true }
+    if (disposition === 'canceled') { this.setData({ phase: 'canceled', statusText: job.message }); return true }
+    this.setData({ phase: 'error', error: job.errorMessage || job.message })
+    return true
+  },
+  async loadDraftReferences(job: RecognitionJob, sequence = recognitionPollSequence) {
     const gateway = app.globalData.gateway
     if (!gateway) return
-    const [accountsResult, categoriesResult] = await Promise.all([gateway.accounts.list(), gateway.categories.list()])
+    const [accountsResult, categoriesResult, rulesResult, statementsResult] = await Promise.all([gateway.accounts.list(), gateway.categories.list(), gateway.categoryRules.list(), gateway.creditCards.statements()])
+    if (!this.isCurrentPoll(sequence)) return
     if (!accountsResult.ok) { this.setData({ phase: 'error', error: accountsResult.message }); return }
     if (!categoriesResult.ok) { this.setData({ phase: 'error', error: categoriesResult.message }); return }
-    const drafts = job.drafts.map(item => ({ ...item, amountText: formatMoney(item.amountFen), confidenceText: `${Math.round(item.confidence * 100)}%`, accountLabel: accountsResult.data.find(account => account.id === item.accountPublicId)?.name || (item.accountPublicId ? '账户待确认' : '未选择账户'), categoryLabel: categoriesResult.data.find(category => category.id === item.categoryPublicId)?.name || (item.categoryPublicId ? '分类待确认' : '未选择分类'), accountIndex: Math.max(0, accountsResult.data.findIndex(account => account.id === item.accountPublicId)), categoryIndex: Math.max(0, categoriesResult.data.findIndex(category => category.id === item.categoryPublicId)) }))
-    this.setData({ phase: 'review', drafts, accounts: accountsResult.data, categories: categoriesResult.data, statusText: '请核对后再写入流水' })
+    const rules = rulesResult.ok ? rulesResult.data : []
+    const statements = statementsResult.ok ? statementsResult.data : []
+    const drafts = job.drafts.map(item => buildDraftRow(item, accountsResult.data, categoriesResult.data, rules, statements))
+    this.setData({ phase: 'review', drafts, accounts: accountsResult.data, categories: categoriesResult.data, statements, statusText: '请核对后再写入流水' })
   },
   async toggleDraft(event: WechatMiniprogram.BaseEvent) {
     const gateway = app.globalData.gateway
@@ -156,16 +480,44 @@ Page({
     this.setData({ drafts: this.data.drafts.map(item => item.id === id ? { ...item, ...result.data, amountText: formatMoney(result.data.amountFen), confidenceText: `${Math.round(result.data.confidence * 100)}%`, accountLabel: item.accountLabel, categoryLabel: item.categoryLabel } : item) })
   },
   editDraft(event: WechatMiniprogram.Input) { const id = String(event.currentTarget.dataset.id || ''); const field = event.currentTarget.dataset.field as 'merchant' | 'amountFen'; const amountFen = Math.round(Number(event.detail.value) * 100); const value: string | number = field === 'amountFen' ? amountFen : event.detail.value; this.setData({ drafts: this.data.drafts.map(item => item.id === id ? { ...item, [field]: value, ...(field === 'amountFen' ? { amountText: formatMoney(amountFen) } : {}) } : item) }) },
-  changeDraftAccount(event: WechatMiniprogram.PickerChange) { const id = String(event.currentTarget.dataset.id || ''); const index = Number(event.detail.value); const account = this.data.accounts[index]; if (!account) return; this.setData({ drafts: this.data.drafts.map(item => item.id === id ? { ...item, accountPublicId: account.id, accountLabel: account.name, accountIndex: index } : item) }) },
-  changeDraftCategory(event: WechatMiniprogram.PickerChange) { const id = String(event.currentTarget.dataset.id || ''); const index = Number(event.detail.value); const category = this.data.categories[index]; if (!category) return; this.setData({ drafts: this.data.drafts.map(item => item.id === id ? { ...item, categoryPublicId: category.id, categoryLabel: category.name, categoryIndex: index } : item) }) },
+  changeDraftAccount(event: WechatMiniprogram.PickerChange) {
+    const id = String(event.currentTarget.dataset.id || '')
+    const index = Number(event.detail.value)
+    const drafts = this.data.drafts.map(item => {
+      if (item.id !== id) return item
+      const accountPublicId = item.accountOptions[index]?.id || ''
+      return buildDraftRow({ ...item, accountPublicId, ...(item.destinationAccountPublicId === accountPublicId ? { destinationAccountPublicId: '', statementPublicId: '' } : {}) }, this.data.accounts, this.data.categories, [], this.data.statements)
+    })
+    this.setData({ drafts })
+  },
+  changeDraftDestinationAccount(event: WechatMiniprogram.PickerChange) {
+    const id = String(event.currentTarget.dataset.id || '')
+    const index = Number(event.detail.value)
+    this.setData({ drafts: this.data.drafts.map(item => {
+      if (item.id !== id) return item
+      const destinationAccountPublicId = item.destinationAccountOptions[index]?.id || ''
+      return buildDraftRow({ ...item, destinationAccountPublicId, statementPublicId: '' }, this.data.accounts, this.data.categories, [], this.data.statements)
+    }) })
+  },
+  changeDraftCategory(event: WechatMiniprogram.PickerChange) {
+    const id = String(event.currentTarget.dataset.id || '')
+    const index = Number(event.detail.value)
+    this.setData({ drafts: this.data.drafts.map(item => item.id === id ? { ...item, categoryPublicId: item.categoryOptions[index]?.id || '', categoryLabel: item.categoryOptions[index]?.name || '请选择分类', categoryIndex: index } : item) })
+  },
+  changeDraftStatement(event: WechatMiniprogram.PickerChange) {
+    const id = String(event.currentTarget.dataset.id || '')
+    const index = Number(event.detail.value)
+    this.setData({ drafts: this.data.drafts.map(item => item.id === id ? { ...item, statementPublicId: item.statementOptions[index]?.id || '', statementLabel: item.statementOptions[index]?.name || '不关联账单', statementIndex: index } : item) })
+  },
   async saveDraft(event: WechatMiniprogram.BaseEvent) {
     const gateway = app.globalData.gateway
     const id = String(event.currentTarget.dataset.id || '')
     const draft = this.data.drafts.find(item => item.id === id)
     if (!gateway || !draft || this.data.draftBusyId) return
-    if (!draft.merchant.trim() || !Number.isInteger(draft.amountFen) || draft.amountFen <= 0 || !draft.accountPublicId || !draft.occurredAt) { wx.showToast({ title: '请补全商户、金额、时间和账户', icon: 'none' }); return }
+    const validation = draftValidationMessage(draft)
+    if (validation) { wx.showToast({ title: validation, icon: 'none' }); return }
     this.setData({ draftBusyId: id })
-    const result = await gateway.transactionDrafts.update(this.data.jobId, id, { version: draft.version, merchant: draft.merchant.trim(), amountFen: draft.amountFen, occurredAt: draft.occurredAt, accountPublicId: draft.accountPublicId, categoryPublicId: draft.categoryPublicId || '' })
+    const result = await gateway.transactionDrafts.update(this.data.jobId, id, draftPatch(draft))
     this.setData({ draftBusyId: '' })
     if (!result.ok) { wx.showToast({ title: result.message, icon: 'none' }); return }
     this.setData({ drafts: this.data.drafts.map(item => item.id === id ? { ...item, ...result.data, amountText: formatMoney(result.data.amountFen), confidenceText: `${Math.round(result.data.confidence * 100)}%` } : item) })
@@ -174,13 +526,67 @@ Page({
   async confirm() {
     const gateway = app.globalData.gateway
     if (!gateway || this.data.confirming || this.data.draftBusyId) return
-    const selected = this.data.drafts.filter(item => item.selected).map(item => item.id)
-    if (!selected.length) { wx.showToast({ title: '至少选择一笔流水', icon: 'none' }); return }
+    const selectedDrafts = this.data.drafts.filter(item => item.selected)
+    if (!selectedDrafts.length) { wx.showToast({ title: '至少选择一笔流水', icon: 'none' }); return }
+    const invalid = selectedDrafts.map(draft => draftValidationMessage(draft)).find(message => message)
+    if (invalid) { wx.showToast({ title: invalid, icon: 'none' }); return }
     this.setData({ confirming: true })
-    const result = await gateway.transactionDrafts.confirm(this.data.jobId, selected)
+    const savedDrafts: DraftRow[] = []
+    for (const draft of selectedDrafts) {
+      const saved = await gateway.transactionDrafts.update(this.data.jobId, draft.id, draftPatch(draft))
+      if (!saved.ok) {
+        this.setData({ confirming: false, drafts: this.data.drafts.map(item => savedDrafts.find(current => current.id === item.id) || item) })
+        if (saved.code === 'conflict') await this.resumeActiveJob()
+        else wx.showToast({ title: saved.message, icon: 'none' })
+        return
+      }
+      savedDrafts.push({ ...draft, ...saved.data })
+    }
+    this.setData({ drafts: this.data.drafts.map(item => savedDrafts.find(saved => saved.id === item.id) || item) })
+    const result = await gateway.transactionDrafts.confirm(this.data.jobId, savedDrafts.map(item => item.id))
     this.setData({ confirming: false })
     if (!result.ok) { this.setData({ phase: 'error', error: result.message }); return }
+    this.clearActiveJob()
+    if (this.data.jobInboxEnabled) {
+      this.setData({ phase: 'choose', jobId: '', drafts: [], statusText: '' })
+      wx.showToast({ title: `已记入 ${result.data.transactions.length} 笔`, icon: 'success' })
+      await this.refreshInbox()
+      return
+    }
     this.setData({ phase: 'success', statusText: `已记入 ${result.data.transactions.length} 笔流水` })
+  },
+  async adoptSuggestedCategory(event: WechatMiniprogram.BaseEvent) {
+    const gateway = app.globalData.gateway
+    const id = String(event.currentTarget.dataset.id || '')
+    const draft = this.data.drafts.find(item => item.id === id)
+    const name = draft?.suggestedCategoryName?.trim() || ''
+    if (!gateway || !draft || !draft.requiresCategory || !name || this.data.draftBusyId) return
+    this.setData({ draftBusyId: id })
+    const existing = this.data.categories.find(category => category.kind === 'expense' && category.name.trim().toLowerCase() === name.toLowerCase())
+    const categoryResult = existing ? { ok: true as const, data: existing, requestId: 'client-existing-category' } : await gateway.categories.create({ name, kind: 'expense' })
+    if (!categoryResult.ok) { this.setData({ draftBusyId: '' }); wx.showToast({ title: categoryResult.message, icon: 'none' }); return }
+    const updated = await gateway.transactionDrafts.update(this.data.jobId, id, { version: draft.version, categoryPublicId: categoryResult.data.id })
+    if (!updated.ok) { this.setData({ draftBusyId: '' }); wx.showToast({ title: updated.message, icon: 'none' }); return }
+    const categories = existing ? this.data.categories : [...this.data.categories, categoryResult.data]
+    const drafts = this.data.drafts.map(item => item.id === id ? buildDraftRow({ ...item, ...updated.data, categoryPublicId: categoryResult.data.id, suggestedCategoryName: '' }, this.data.accounts, categories, [], this.data.statements) : item)
+    this.setData({ draftBusyId: '', categories, drafts })
+    wx.showToast({ title: existing ? '已选中现有分类' : '分类已创建并选中', icon: 'success' })
+  },
+  async addDraftCategory(event: WechatMiniprogram.BaseEvent) {
+    const gateway = app.globalData.gateway
+    const id = String(event.currentTarget.dataset.id || '')
+    const draft = this.data.drafts.find(item => item.id === id)
+    if (!gateway || !draft || !draft.requiresCategory || this.data.draftBusyId) return
+    const modal = await wx.showModal({ title: draft.kind === 'income' ? '新增收入分类' : '新增支出分类', editable: true, placeholderText: '输入分类名称', confirmText: '新增' })
+    if (!modal.confirm) return
+    const name = String(modal.content || '').trim()
+    if (!name) { wx.showToast({ title: '请输入分类名称', icon: 'none' }); return }
+    this.setData({ draftBusyId: id })
+    const created = await gateway.categories.create({ name, kind: draft.kind === 'income' ? 'income' : 'expense' })
+    if (!created.ok) { this.setData({ draftBusyId: '' }); wx.showToast({ title: created.message, icon: 'none' }); return }
+    const categories = [...this.data.categories, created.data]
+    const drafts = this.data.drafts.map(item => item.id === id ? buildDraftRow({ ...item, categoryPublicId: created.data.id }, this.data.accounts, categories, [], this.data.statements) : item)
+    this.setData({ draftBusyId: '', categories, drafts })
   },
   async cancelJob() {
     const gateway = app.globalData.gateway
@@ -188,8 +594,14 @@ Page({
     if (this.data.cancelling) return
     this.setData({ cancelling: true })
     const result = await gateway.recognitionJobs.cancel(this.data.jobId)
+    if (result.ok) this.clearActiveJob()
+    if (result.ok && this.data.jobInboxEnabled) {
+      this.setData({ cancelling: false, phase: 'choose', jobId: '', drafts: [], statusText: '' })
+      await this.refreshInbox()
+      return
+    }
     this.setData({ cancelling: false, phase: result.ok ? 'canceled' : 'error', statusText: result.ok ? result.data.message : '', error: result.ok ? '' : result.message })
   },
-  backToChoose() { this.setData({ phase: 'choose', error: '', statusText: '' }) },
+  backToChoose() { this.setData({ phase: 'choose', error: '', clipboardError: '', statusText: '', jobId: '', drafts: [] }); if (this.data.jobInboxEnabled) void this.refreshInbox() },
   finish() { wx.switchTab({ url: '/pages/transactions/index' }) },
 })

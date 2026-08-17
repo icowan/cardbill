@@ -20,6 +20,14 @@ const (
 	FinanceIngestionJobStatusCancelled   FinanceIngestionJobStatus = "cancelled"
 )
 
+type FinanceIngestionJobSource string
+
+const (
+	FinanceIngestionJobSourceScreenshot FinanceIngestionJobSource = "screenshot"
+	FinanceIngestionJobSourceCamera     FinanceIngestionJobSource = "camera"
+	FinanceIngestionJobSourceClipboard  FinanceIngestionJobSource = "clipboard"
+)
+
 // FinanceIngestionJob is the shared state machine for recognition and import.
 type FinanceIngestionJob struct {
 	ID uint `gorm:"column:id;primaryKey;autoIncrement;COMMENT:'识别或导入任务内部ID'"`
@@ -33,6 +41,8 @@ type FinanceIngestionJob struct {
 	Kind FinanceIngestionJobKind `gorm:"column:kind;size:16;not null;index;COMMENT:'任务类型:recognition-凭证识别,import-账单导入'"`
 	// Status is the shared task state machine.
 	Status FinanceIngestionJobStatus `gorm:"column:status;size:16;not null;index;COMMENT:'任务状态:queued-排队,processing-处理中,needs_review-待复核,completed-已完成,failed-失败,cancelled-已取消'"`
+	// Source records how a recognition job was captured; import jobs keep it empty.
+	Source FinanceIngestionJobSource `gorm:"column:source;size:16;not null;default:'';COMMENT:'识别来源:screenshot-相册或文件,camera-相机,clipboard-剪贴板;导入任务为空'"`
 	// Progress is the reported completion percentage from 0 through 100.
 	Progress int `gorm:"column:progress;not null;default:0;COMMENT:'任务进度，0到100'"`
 	// StorageKey points to the local object when the task has a file source.
@@ -49,8 +59,10 @@ type FinanceIngestionJob struct {
 	LeaseOwner string `gorm:"column:lease_owner;size:128;not null;default:'';COMMENT:'当前任务租约持有者'"`
 	// LeaseExpiresAt is the time after which a processing lease can be reclaimed.
 	LeaseExpiresAt *time.Time `gorm:"column:lease_expires_at;index;COMMENT:'任务租约到期时间'"`
-	CreatedAt      time.Time  `gorm:"column:created_at;not null;COMMENT:'任务创建时间'"`
-	UpdatedAt      time.Time  `gorm:"column:updated_at;not null;COMMENT:'任务更新时间'"`
+	// NextAttemptAt is the earliest time a queued retry may be claimed.
+	NextAttemptAt *time.Time `gorm:"column:next_attempt_at;index;COMMENT:'任务下次允许重试时间'"`
+	CreatedAt     time.Time  `gorm:"column:created_at;not null;COMMENT:'任务创建时间'"`
+	UpdatedAt     time.Time  `gorm:"column:updated_at;not null;COMMENT:'任务更新时间'"`
 }
 
 func (FinanceIngestionJob) TableName() string    { return "finance_ingestion_jobs" }

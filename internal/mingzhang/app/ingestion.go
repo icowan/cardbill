@@ -48,7 +48,49 @@ func (r recognitionBookResolver) ResolveBookPublicID(ctx context.Context, accoun
 }
 
 type recognitionLedgerWriter struct {
-	ledger financeledger.Service
+	ledger     financeledger.Service
+	repository financecore.Repository
+}
+
+func (w recognitionLedgerWriter) ValidateTransactions(ctx context.Context, accountID uint, bookPublicID string, inputs []financerecognition.LedgerTransactionValidation, requireExisting bool) error {
+	transactions := make([]financecore.RecognitionTransactionInput, len(inputs))
+	for i, validation := range inputs {
+		input := validation.Transaction
+		transactions[i] = financecore.RecognitionTransactionInput{
+			TransactionInput: financecore.TransactionInput{
+				Merchant:             input.Merchant,
+				Note:                 input.Note,
+				Kind:                 input.Kind,
+				AmountFen:            input.AmountFen,
+				SourceAccountID:      input.SourceAccountID,
+				DestinationAccountID: input.DestinationAccountID,
+				CategoryID:           input.CategoryID,
+				OccurredAt:           input.OccurredAt,
+			},
+			StatementPublicID: input.StatementID,
+			IdempotencyKey:    validation.IdempotencyKey,
+			BodyHash:          validation.BodyHash,
+		}
+	}
+	return w.repository.ValidateRecognitionTransactions(ctx, accountID, bookPublicID, transactions, requireExisting)
+}
+
+func (w recognitionLedgerWriter) RecordStatementRepayment(ctx context.Context, accountID uint, bookPublicID, idempotencyKey, bodyHash string, input financerecognition.LedgerTransaction) (*financerecognition.LedgerTransactionResult, error) {
+	transaction, err := w.repository.RecordRecognitionRepayment(ctx, accountID, bookPublicID, financecore.RecognitionRepaymentInput{
+		StatementPublicID:    input.StatementID,
+		SourceAccountID:      input.SourceAccountID,
+		DestinationAccountID: input.DestinationAccountID,
+		IdempotencyKey:       idempotencyKey,
+		BodyHash:             bodyHash,
+		Merchant:             input.Merchant,
+		Note:                 input.Note,
+		AmountFen:            input.AmountFen,
+		OccurredAt:           input.OccurredAt,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &financerecognition.LedgerTransactionResult{ID: transaction.ID, Merchant: transaction.Merchant, AmountFen: transaction.AmountFen, OccurredAt: transaction.OccurredAt, Status: transaction.Status}, nil
 }
 
 func (w recognitionLedgerWriter) CreateTransaction(ctx context.Context, accountID uint, bookPublicID, idempotencyKey, bodyHash string, input financerecognition.LedgerTransaction) (*financerecognition.LedgerTransactionResult, error) {
@@ -109,24 +151,28 @@ func (p importRecognitionParser) Parse(ctx context.Context, input financeimports
 	if result == nil {
 		return nil, financeimportservice.ErrUnsupportedFormat
 	}
-	rows := make([]financeimportservice.ParsedRow, len(result.Candidates))
+	rows := make([]financeimportservice.ParsedRow, 0, len(result.Candidates))
+	errorsFound := make([]financeimportservice.RowError, 0)
 	for i, candidate := range result.Candidates {
-		rows[i] = financeimportservice.ParsedRow{
-			RowNumber:        i + 1,
-			Source:           financeimportservice.SourceGeneric,
-			Merchant:         candidate.Merchant,
-			Description:      candidate.Note,
-			AmountFen:        candidate.AmountFen,
-			Kind:             financeimportservice.KindExpense,
-			OccurredAt:       candidate.OccurredAt,
-			AccountPublicID:  candidate.AccountPublicID,
-			CategoryPublicID: candidate.CategoryPublicID,
-			Currency:         input.Book.Currency,
+		if candidate.Kind != financeimportservice.KindExpense && candidate.Kind != financeimportservice.KindIncome {
+			errorsFound = append(errorsFound, financeimportservice.RowError{Row: i + 1, Field: "kind", Code: "unsupported_kind", Message: "账单导入仅支持支出和收入"})
+			continue
 		}
+		rows = append(rows, financeimportservice.ParsedRow{
+			RowNumber:   i + 1,
+			Source:      financeimportservice.SourceGeneric,
+			Merchant:    candidate.Merchant,
+			Description: candidate.Note,
+			AmountFen:   candidate.AmountFen,
+			Kind:        candidate.Kind,
+			OccurredAt:  candidate.OccurredAt,
+			Currency:    input.Book.Currency,
+		})
 	}
 	return &financeimportservice.ParseResult{
 		Rows:           rows,
-		TotalRows:      len(rows),
+		Errors:         errorsFound,
+		TotalRows:      len(result.Candidates),
 		DetectedSource: financeimportservice.SourceGeneric,
 	}, nil
 }

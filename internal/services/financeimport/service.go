@@ -535,6 +535,7 @@ func (s *service) ProcessLeasedJob(ctx context.Context, job types.FinanceIngesti
 			duplicatePtr = &value
 		}
 		draft, createErr := s.repository.CreateDraft(ctx, job.AccountID, book.PublicID, job.PublicID, workerID, financeingestion.DraftInput{
+			Kind:             types.FinanceTransactionKind(row.Kind),
 			Merchant:         row.Merchant,
 			Note:             row.Description,
 			AmountFen:        row.AmountFen,

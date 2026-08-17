@@ -7,6 +7,7 @@ Page({
   data: {
     loading: true,
     error: '',
+    needsLogin: false,
     canOpenTimeline: false,
     netWorthText: '¥0.00',
     accounts: [] as Array<Account & { balanceText: string }>,
@@ -15,6 +16,16 @@ Page({
   },
   onShow() { void this.load() },
   async load() {
+    if (!app.globalData.store?.ready) {
+      try {
+        await app.globalData.runtimeReady
+      } catch (_error) {
+        this.setData({ loading: false, error: '运行时尚未就绪', needsLogin: false })
+        return
+      }
+    }
+    const store = app.globalData.store
+    if (store?.requiresLogin || store?.requiresPrivacyConsent) { this.setData({ loading: false, error: '', needsLogin: true }); return }
     const gateway = app.globalData.gateway
     if (!gateway) { this.setData({ loading: false, error: '运行时尚未就绪' }); return }
     const capabilityPromise = app.globalData.store?.capabilities ? Promise.resolve({ ok: true as const, data: app.globalData.store.capabilities }) : gateway.capabilities.get()
@@ -33,4 +44,5 @@ Page({
   openView(event: WechatMiniprogram.BaseEvent) { wx.navigateTo({ url: `/flows/pages/account/index?view=${event.currentTarget.dataset.view as string}&id=${event.currentTarget.dataset.id as string || ''}` }) },
   openFamily() { wx.navigateTo({ url: '/flows/pages/family/index' }) },
   openLoanManager() { wx.navigateTo({ url: '/flows/pages/account/index?view=loan-edit' }) },
+  gotoLogin() { wx.navigateTo({ url: '/auth/pages/login/index' }) },
 })

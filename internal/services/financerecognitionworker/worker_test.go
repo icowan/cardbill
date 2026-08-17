@@ -1,8 +1,10 @@
 package financerecognitionworker
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -21,21 +23,18 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestWorkerLeasesRecognitionOnlyWritesLowConfidenceAndDuplicateDrafts(t *testing.T) {
+func TestWorkerLeasesRecognitionOnlyAndPersistsCandidateKind(t *testing.T) {
 	world := newRecognitionWorkerWorld(t)
 	importJob, err := world.repository.CreateJob(context.Background(), 1, "book-a", financeingestion.CreateJobInput{Kind: types.FinanceIngestionJobKindImport})
 	require.NoError(t, err)
 	recognitionJob := createRecognitionWorkerJob(t, world, "微信支付：咖啡店 12.50 元")
-	duplicate := "existing-transaction"
 	provider := &workerProvider{result: &recognitionservice.Result{Candidates: []recognitionservice.Candidate{{
-		Merchant:         "咖啡店",
-		Note:             "早餐",
-		AmountFen:        1250,
-		OccurredAt:       time.Date(2026, 8, 5, 9, 30, 0, 0, time.UTC),
-		AccountPublicID:  "account-a",
-		CategoryPublicID: "category-a",
-		ConfidenceBPS:    1800,
-		DuplicateOf:      &duplicate,
+		Kind:          string(types.FinanceTransactionKindRefund),
+		Merchant:      "咖啡店",
+		Note:          "早餐",
+		AmountFen:     1250,
+		OccurredAt:    time.Date(2026, 8, 5, 9, 30, 0, 0, time.UTC),
+		ConfidenceBPS: 1800,
 	}}}}
 	worker := newRecognitionWorker(t, world, provider, recognitionservice.RetentionDeleteAfterProcessing, 3)
 
@@ -51,13 +50,138 @@ func TestWorkerLeasesRecognitionOnlyWritesLowConfidenceAndDuplicateDrafts(t *tes
 	drafts, err := world.repository.ListDrafts(context.Background(), 1, "book-a", recognitionJob.PublicID)
 	require.NoError(t, err)
 	require.Len(t, drafts, 1)
+	require.Equal(t, types.FinanceTransactionKindRefund, drafts[0].Kind)
 	require.Equal(t, 1800, drafts[0].ConfidenceBPS)
-	require.Equal(t, &duplicate, drafts[0].DuplicateOf)
+	require.Empty(t, drafts[0].AccountPublicID)
+	require.Empty(t, drafts[0].CategoryPublicID)
 	_, err = world.storage.Open(context.Background(), 1, 1, recognitionJob.StorageKey)
 	require.ErrorIs(t, err, financestorage.ErrObjectNotFound)
 	require.Equal(t, int32(1), provider.calls.Load())
 	require.Equal(t, "text/plain", provider.lastInput.MIMEType)
 	require.Equal(t, "微信支付：咖啡店 12.50 元", provider.lastInput.Text)
+}
+
+func TestWorkerProcessesLeasedJobsConcurrently(t *testing.T) {
+	world := newRecognitionWorkerWorld(t)
+	first := createRecognitionWorkerJob(t, world, "第一笔消费通知")
+	second := createRecognitionWorkerJob(t, world, "第二笔消费通知")
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
+	provider := &parallelWorkerProvider{started: started, release: release, result: validWorkerResult()}
+	worker := newRecognitionWorker(t, world, provider, recognitionservice.RetentionDeleteAfterProcessing, 3, WithConcurrency(2))
+
+	type runResult struct {
+		processed int
+		err       error
+	}
+	finished := make(chan runResult, 1)
+	go func() {
+		processed, err := worker.RunOnce(context.Background())
+		finished <- runResult{processed: processed, err: err}
+	}()
+	require.Eventually(t, func() bool { return len(started) == 2 }, time.Second, 10*time.Millisecond)
+	close(release)
+	result := <-finished
+	require.NoError(t, result.err)
+	require.Equal(t, 2, result.processed)
+	for _, job := range []*types.FinanceIngestionJob{first, second} {
+		current, err := world.repository.GetJob(context.Background(), 1, "book-a", job.PublicID)
+		require.NoError(t, err)
+		require.Equal(t, types.FinanceIngestionJobStatusNeedsReview, current.Status)
+	}
+}
+
+func TestWorkerTerminatesLeasedJobWhenWriteAccessIsRevoked(t *testing.T) {
+	world := newRecognitionWorkerWorld(t)
+	job := createRecognitionWorkerJob(t, world, "消费通知")
+	revoked := &revokedWriteRecognitionRepository{Repository: world.repository}
+	world.repository = revoked
+	worker := newRecognitionWorker(t, world, &workerProvider{result: validWorkerResult()}, recognitionservice.RetentionDeleteAfterProcessing, 3)
+
+	processed, err := worker.RunOnce(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 1, processed)
+	current, err := world.repository.GetJob(context.Background(), 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Equal(t, types.FinanceIngestionJobStatusFailed, current.Status)
+	require.Equal(t, CodeAccessRevoked, current.ErrorCode)
+
+	processed, err = worker.RunOnce(context.Background())
+	require.NoError(t, err)
+	require.Zero(t, processed)
+}
+
+func TestWorkerMapsSafeReferencesWithRulePrecedenceAndCategorySuggestionFallback(t *testing.T) {
+	world := newRecognitionWorkerWorld(t)
+	job := createRecognitionWorkerJob(t, world, "多笔消费通知")
+	require.NoError(t, world.db.Exec("INSERT INTO finance_categories(id,public_id,book_id) VALUES (2,'category-income',1)").Error)
+	now := time.Date(2026, 8, 17, 9, 30, 0, 0, time.UTC)
+	provider := &workerProvider{result: &recognitionservice.Result{Candidates: []recognitionservice.Candidate{
+		{Kind: "expense", Merchant: "规则商户", AmountFen: 100, OccurredAt: now, ConfidenceBPS: 9000, AccountRef: "account_1", CategoryRef: "category_2", SuggestedCategoryName: "模型建议"},
+		{Kind: "expense", Merchant: "模型商户", AmountFen: 200, OccurredAt: now, ConfidenceBPS: 8000, AccountRef: "unknown", CategoryRef: "category_1"},
+		{Kind: "refund", Merchant: "退款商户", AmountFen: 300, OccurredAt: now, ConfidenceBPS: 7000, SuggestedCategoryName: " 餐 饮 "},
+		{Kind: "expense", Merchant: "新商户", AmountFen: 400, OccurredAt: now, ConfidenceBPS: 6000, SuggestedCategoryName: "宠物用品"},
+		{Kind: "expense", Merchant: "陈旧规则模型分类", AmountFen: 450, OccurredAt: now, ConfidenceBPS: 8500, CategoryRef: "category_1"},
+		{Kind: "expense", Merchant: "错类型规则建议", AmountFen: 475, OccurredAt: now, ConfidenceBPS: 8500, SuggestedCategoryName: "订阅服务"},
+		{Kind: "income", Merchant: "工资", AmountFen: 500, OccurredAt: now, ConfidenceBPS: 9500, CategoryRef: "category_2", SuggestedCategoryName: "不应保留"},
+	}}}
+	resolver := workerReferenceResolver{
+		catalog: ReferenceCatalog{
+			Accounts:   []ReferenceAccount{{PublicID: "account-a", Name: "微信支付", Institution: "腾讯", Type: "wallet", LastFour: "1234", Aliases: []string{"零钱"}}},
+			Categories: []ReferenceCategory{{PublicID: "category-a", Name: "餐饮", Kind: "expense"}, {PublicID: "category-income", Name: "工资", Kind: "income"}, {PublicID: "category-duplicate", Name: " 餐 饮 ", Kind: "expense"}},
+		},
+		matches: map[string]string{"规则商户": "category-a", "陈旧规则模型分类": "category-missing", "错类型规则建议": "category-income"},
+	}
+	worker := newRecognitionWorker(t, world, provider, recognitionservice.RetentionDeleteAfterProcessing, 3, WithReferenceResolver(resolver))
+
+	processed, err := worker.RunOnce(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 1, processed)
+	require.Len(t, provider.lastInput.References.Accounts, 1)
+	require.Equal(t, "account_1", provider.lastInput.References.Accounts[0].Ref)
+	require.Equal(t, "1234", provider.lastInput.References.Accounts[0].LastFour)
+	require.Len(t, provider.lastInput.References.Categories, 3)
+
+	drafts, err := world.repository.ListDrafts(context.Background(), 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Len(t, drafts, 7)
+	require.Equal(t, "account-a", drafts[0].AccountPublicID)
+	require.Equal(t, "category-a", drafts[0].CategoryPublicID)
+	require.Empty(t, drafts[0].SuggestedCategoryName)
+	require.Empty(t, drafts[1].AccountPublicID)
+	require.Equal(t, "category-a", drafts[1].CategoryPublicID)
+	require.Equal(t, "category-a", drafts[2].CategoryPublicID)
+	require.Empty(t, drafts[2].SuggestedCategoryName)
+	require.Empty(t, drafts[3].CategoryPublicID)
+	require.Equal(t, "宠物用品", drafts[3].SuggestedCategoryName)
+	require.Equal(t, "category-a", drafts[4].CategoryPublicID)
+	require.Empty(t, drafts[4].SuggestedCategoryName)
+	require.Empty(t, drafts[5].CategoryPublicID)
+	require.Equal(t, "订阅服务", drafts[5].SuggestedCategoryName)
+	require.Equal(t, "category-income", drafts[6].CategoryPublicID)
+	require.Empty(t, drafts[6].SuggestedCategoryName)
+}
+
+func TestBuildProviderReferencesCapsRequestContextWithoutDroppingRuleLookup(t *testing.T) {
+	catalog := ReferenceCatalog{
+		Accounts:   make([]ReferenceAccount, maxReferenceAccounts+1),
+		Categories: make([]ReferenceCategory, maxReferenceCategories+1),
+	}
+	for i := range catalog.Accounts {
+		catalog.Accounts[i] = ReferenceAccount{PublicID: fmt.Sprintf("account-%d", i), Name: fmt.Sprintf("账户%d", i), Type: "wallet"}
+	}
+	for i := range catalog.Categories {
+		catalog.Categories[i] = ReferenceCategory{PublicID: fmt.Sprintf("category-%d", i), Name: fmt.Sprintf("分类%d", i), Kind: "expense"}
+	}
+
+	references, accountRefs, categoryRefs, categoriesByID, expenseCategoriesByName := buildProviderReferences(catalog)
+
+	require.Len(t, references.Accounts, maxReferenceAccounts)
+	require.Len(t, references.Categories, maxReferenceCategories)
+	require.Len(t, accountRefs, maxReferenceAccounts)
+	require.Len(t, categoryRefs, maxReferenceCategories)
+	require.Len(t, categoriesByID, maxReferenceCategories+1)
+	require.Equal(t, "category-200", expenseCategoriesByName[normalizeCategoryName("分类200")])
 }
 
 func TestWorkerRetentionKeepsSuccessfulSourceForThirtyDays(t *testing.T) {
@@ -78,7 +202,7 @@ func TestWorkerRetentionKeepsSuccessfulSourceForThirtyDays(t *testing.T) {
 func TestWorkerRetriesThenFailsWithStableErrorAndRunContinuesAfterLeaseError(t *testing.T) {
 	world := newRecognitionWorkerWorld(t)
 	job := createRecognitionWorkerJob(t, world, "消费通知")
-	provider := &workerProvider{err: &recognitionservice.ProviderError{Code: recognitionservice.CodeProviderTimeout, Message: "识别服务请求超时", Retryable: true}}
+	provider := &workerProvider{err: &recognitionservice.ProviderError{Code: recognitionservice.CodeProviderTimeout, Message: "识别服务请求超时", Retryable: true, Cause: context.DeadlineExceeded}}
 	clock := &workerClock{now: time.Date(2026, 8, 5, 1, 0, 0, 0, time.UTC)}
 	worker := newRecognitionWorker(t, world, provider, recognitionservice.RetentionDeleteAfterProcessing, 2, WithClock(clock.Now))
 
@@ -86,10 +210,12 @@ func TestWorkerRetriesThenFailsWithStableErrorAndRunContinuesAfterLeaseError(t *
 	require.NoError(t, err)
 	first, err := world.repository.GetJob(context.Background(), 1, "book-a", job.PublicID)
 	require.NoError(t, err)
-	require.Equal(t, types.FinanceIngestionJobStatusProcessing, first.Status)
+	require.Equal(t, types.FinanceIngestionJobStatusQueued, first.Status)
 	require.Equal(t, 1, first.Attempt)
+	require.NotNil(t, first.NextAttemptAt)
+	require.Equal(t, clock.now.Add(2*time.Second), first.NextAttemptAt.UTC())
 
-	clock.Set(clock.now.Add(defaultLeaseDuration + time.Second))
+	clock.Set(clock.now.Add(2 * time.Second))
 	_, err = worker.RunOnce(context.Background())
 	require.NoError(t, err)
 	failed, err := world.repository.GetJob(context.Background(), 1, "book-a", job.PublicID)
@@ -100,7 +226,7 @@ func TestWorkerRetriesThenFailsWithStableErrorAndRunContinuesAfterLeaseError(t *
 	require.ErrorIs(t, err, financestorage.ErrObjectNotFound)
 
 	flakyRepository := &flakyLeaseRepository{Repository: world.repository}
-	continuingWorker, err := New(flakyRepository, world.storage, &workerProvider{result: validWorkerResult()}, workerBookResolver{}, WithRetentionResolver(workerRetentionResolver{value: recognitionservice.RetentionDeleteAfterProcessing}), WithPollInterval(time.Millisecond), WithLogger(log.NewNopLogger()))
+	continuingWorker, err := New(flakyRepository, world.storage, &workerProvider{result: validWorkerResult()}, workerBookResolver{}, WithRetentionResolver(workerRetentionResolver{value: recognitionservice.RetentionDeleteAfterProcessing}), WithReferenceResolver(workerReferenceResolver{}), WithPollInterval(time.Millisecond), WithLogger(log.NewNopLogger()))
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -111,6 +237,47 @@ func TestWorkerRetriesThenFailsWithStableErrorAndRunContinuesAfterLeaseError(t *
 	require.GreaterOrEqual(t, flakyRepository.calls.Load(), int32(1))
 }
 
+func TestWorkerFailsEmptyCandidateResultWithoutReviewState(t *testing.T) {
+	world := newRecognitionWorkerWorld(t)
+	job := createRecognitionWorkerJob(t, world, "只是余额通知，没有交易")
+	worker := newRecognitionWorker(t, world, &workerProvider{result: &recognitionservice.Result{Candidates: []recognitionservice.Candidate{}}}, recognitionservice.RetentionDeleteAfterProcessing, 5)
+
+	processed, err := worker.RunOnce(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 1, processed)
+	current, err := world.repository.GetJob(context.Background(), 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Equal(t, types.FinanceIngestionJobStatusFailed, current.Status)
+	require.Equal(t, recognitionservice.CodeNoTransactionCandidates, current.ErrorCode)
+	drafts, err := world.repository.ListDrafts(context.Background(), 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Empty(t, drafts)
+}
+
+func TestWorkerRetryLogContainsOperationalFieldsWithoutCredentialContent(t *testing.T) {
+	world := newRecognitionWorkerWorld(t)
+	const sourceSecret = "private-payment-message-4731"
+	const providerSecret = "sensitive-provider-marker-9274"
+	job := createRecognitionWorkerJob(t, world, sourceSecret)
+	var output bytes.Buffer
+	logger := log.NewLogfmtLogger(&output)
+	provider := &workerProvider{err: &recognitionservice.ProviderError{Code: recognitionservice.CodeProviderUnavailable, Message: "识别服务请求失败", Retryable: true, HTTPStatus: 503, Cause: errors.New(providerSecret)}}
+	worker := newRecognitionWorker(t, world, provider, recognitionservice.RetentionDeleteAfterProcessing, 5, WithLogger(logger), WithClock(func() time.Time { return time.Date(2026, 8, 12, 10, 0, 0, 0, time.UTC) }))
+
+	processed, err := worker.RunOnce(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 1, processed)
+	logs := output.String()
+	require.Contains(t, logs, "jobId="+job.PublicID)
+	require.Contains(t, logs, "action=retry")
+	require.Contains(t, logs, "httpStatus=503")
+	require.Contains(t, logs, "attempt=1")
+	require.Contains(t, logs, "nextAttemptAt=")
+	require.Contains(t, logs, "duration=")
+	require.NotContains(t, logs, sourceSecret)
+	require.NotContains(t, logs, providerSecret)
+}
+
 func TestWorkerRunStopsNormallyWhenContextIsCancelled(t *testing.T) {
 	world := newRecognitionWorkerWorld(t)
 	worker := newRecognitionWorker(t, world, &workerProvider{result: validWorkerResult()}, recognitionservice.RetentionDeleteAfterProcessing, 3)
@@ -119,6 +286,22 @@ func TestWorkerRunStopsNormallyWhenContextIsCancelled(t *testing.T) {
 	_, err := worker.RunOnce(ctx)
 	require.ErrorIs(t, err, context.Canceled)
 	require.ErrorIs(t, worker.Run(ctx), context.Canceled)
+}
+
+func TestRetryDelayUsesBoundedExponentialBackoff(t *testing.T) {
+	tests := []struct {
+		attempt int
+		want    time.Duration
+	}{
+		{attempt: 1, want: 2 * time.Second},
+		{attempt: 2, want: 4 * time.Second},
+		{attempt: 3, want: 8 * time.Second},
+		{attempt: 4, want: 16 * time.Second},
+		{attempt: 5, want: 16 * time.Second},
+	}
+	for _, test := range tests {
+		require.Equal(t, test.want, retryDelay(test.attempt))
+	}
 }
 
 func TestWorkerRenewsLongRecognitionBeforeSecondWorkerCanReclaim(t *testing.T) {
@@ -134,11 +317,13 @@ func TestWorkerRenewsLongRecognitionBeforeSecondWorkerCanReclaim(t *testing.T) {
 	}
 	first, err := New(firstRepository, world.storage, provider, workerBookResolver{},
 		WithRetentionResolver(workerRetentionResolver{value: recognitionservice.RetentionDeleteAfterProcessing}),
+		WithReferenceResolver(workerReferenceResolver{}),
 		WithWorkerID("worker-1"), WithLeaseDuration(leaseDuration), WithPollInterval(time.Millisecond), WithMaxAttempts(3))
 	require.NoError(t, err)
 	secondProvider := &workerProvider{result: validWorkerResult()}
 	second, err := New(world.repository, world.storage, secondProvider, workerBookResolver{},
 		WithRetentionResolver(workerRetentionResolver{value: recognitionservice.RetentionDeleteAfterProcessing}),
+		WithReferenceResolver(workerReferenceResolver{}),
 		WithWorkerID("worker-2"), WithLeaseDuration(leaseDuration), WithPollInterval(time.Millisecond), WithMaxAttempts(3))
 	require.NoError(t, err)
 
@@ -196,6 +381,7 @@ func TestWorkerStopsRecognitionWritesWhenLeaseRenewalFails(t *testing.T) {
 	}
 	worker, err := New(repository, world.storage, provider, workerBookResolver{},
 		WithRetentionResolver(workerRetentionResolver{value: recognitionservice.RetentionDeleteAfterProcessing}),
+		WithReferenceResolver(workerReferenceResolver{}),
 		WithWorkerID("worker-1"), WithLeaseDuration(leaseDuration), WithPollInterval(time.Millisecond), WithMaxAttempts(3))
 	require.NoError(t, err)
 
@@ -227,6 +413,59 @@ func TestWorkerStopsRecognitionWritesWhenLeaseRenewalFails(t *testing.T) {
 	renewals := repository.renewals.Load()
 	time.Sleep(2 * leaseDuration)
 	require.Equal(t, renewals, repository.renewals.Load())
+}
+
+func TestWorkerFailsLeasedJobWhenHeartbeatDetectsRevokedAccess(t *testing.T) {
+	world := newRecognitionWorkerSQLiteWorld(t)
+	job := createRecognitionWorkerJob(t, world, "消费通知")
+	leaseDuration := 30 * time.Millisecond
+	repository := &revokedHeartbeatRecognitionRepository{Repository: world.repository}
+	provider := &blockingRecognitionProvider{
+		started:   make(chan struct{}),
+		release:   make(chan struct{}),
+		cancelled: make(chan struct{}),
+		result:    validWorkerResult(),
+	}
+	worker, err := New(repository, world.storage, provider, workerBookResolver{},
+		WithRetentionResolver(workerRetentionResolver{value: recognitionservice.RetentionDeleteAfterProcessing}),
+		WithReferenceResolver(workerReferenceResolver{}),
+		WithWorkerID("worker-1"), WithLeaseDuration(leaseDuration), WithPollInterval(time.Millisecond), WithMaxAttempts(3))
+	require.NoError(t, err)
+
+	type runResult struct {
+		processed int
+		err       error
+	}
+	result := make(chan runResult, 1)
+	go func() {
+		processed, runErr := worker.RunOnce(context.Background())
+		result <- runResult{processed: processed, err: runErr}
+	}()
+	select {
+	case <-provider.started:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not start recognition")
+	}
+	select {
+	case <-provider.cancelled:
+	case <-time.After(time.Second):
+		t.Fatal("provider context was not cancelled")
+	}
+	select {
+	case currentResult := <-result:
+		require.NoError(t, currentResult.err)
+		require.Equal(t, 1, currentResult.processed)
+	case <-time.After(time.Second):
+		t.Fatal("worker did not stop after access was revoked")
+	}
+
+	current, err := world.repository.GetJob(context.Background(), 1, "book-a", job.PublicID)
+	require.NoError(t, err)
+	require.Equal(t, types.FinanceIngestionJobStatusFailed, current.Status)
+	require.Equal(t, CodeAccessRevoked, current.ErrorCode)
+	processed, err := worker.RunOnce(context.Background())
+	require.NoError(t, err)
+	require.Zero(t, processed)
 }
 
 type recognitionWorkerWorld struct {
@@ -331,6 +570,22 @@ type failingRecognitionRepository struct {
 	renewals atomic.Int32
 }
 
+type revokedWriteRecognitionRepository struct {
+	financeingestion.Repository
+}
+
+type revokedHeartbeatRecognitionRepository struct {
+	financeingestion.Repository
+}
+
+func (r *revokedWriteRecognitionRepository) UpdateJobProgress(context.Context, uint, string, string, string, int, time.Time) error {
+	return financeingestion.ErrForbidden
+}
+
+func (r *revokedHeartbeatRecognitionRepository) RenewJobLease(context.Context, uint, string, string, string, time.Time, time.Time) error {
+	return financeingestion.ErrForbidden
+}
+
 func (r *failingRecognitionRepository) RenewJobLease(context.Context, uint, string, string, string, time.Time, time.Time) error {
 	r.renewals.Add(1)
 	return financeingestion.ErrLeaseLost
@@ -338,8 +593,9 @@ func (r *failingRecognitionRepository) RenewJobLease(context.Context, uint, stri
 
 func newRecognitionWorker(t *testing.T, world recognitionWorkerWorld, provider recognitionservice.Provider, retention recognitionservice.RetentionPreference, maxAttempts int, options ...Option) *Worker {
 	t.Helper()
-	options = append(options, WithRetentionResolver(workerRetentionResolver{value: retention}), WithMaxAttempts(maxAttempts), WithWorkerID("recognition-test-worker"), WithPollInterval(time.Millisecond))
-	worker, err := New(world.repository, world.storage, provider, workerBookResolver{}, options...)
+	defaults := []Option{WithRetentionResolver(workerRetentionResolver{value: retention}), WithReferenceResolver(workerReferenceResolver{}), WithMaxAttempts(maxAttempts), WithWorkerID("recognition-test-worker"), WithPollInterval(time.Millisecond)}
+	defaults = append(defaults, options...)
+	worker, err := New(world.repository, world.storage, provider, workerBookResolver{}, defaults...)
 	require.NoError(t, err)
 	return worker
 }
@@ -355,6 +611,40 @@ func (workerBookResolver) ResolveBookPublicID(_ context.Context, accountID, book
 
 type workerRetentionResolver struct {
 	value recognitionservice.RetentionPreference
+}
+
+type workerReferenceResolver struct {
+	catalog ReferenceCatalog
+	matches map[string]string
+	err     error
+}
+
+func (r workerReferenceResolver) ResolveReferences(context.Context, uint, string) (ReferenceCatalog, error) {
+	return r.catalog, r.err
+}
+
+func (r workerReferenceResolver) MatchMerchantCategory(_ context.Context, _ uint, _, merchant string) (string, error) {
+	return r.matches[merchant], r.err
+}
+
+type parallelWorkerProvider struct {
+	started chan<- struct{}
+	release <-chan struct{}
+	result  *recognitionservice.Result
+}
+
+func (p *parallelWorkerProvider) Recognize(ctx context.Context, _ recognitionservice.Input) (*recognitionservice.Result, error) {
+	select {
+	case p.started <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	select {
+	case <-p.release:
+		return p.result, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (r workerRetentionResolver) ResolveOriginalImageRetention(context.Context, uint) (recognitionservice.RetentionPreference, error) {
@@ -382,12 +672,11 @@ func (r *flakyLeaseRepository) LeaseJobsByKind(ctx context.Context, kind types.F
 
 func validWorkerResult() *recognitionservice.Result {
 	return &recognitionservice.Result{Candidates: []recognitionservice.Candidate{{
-		Merchant:         "便利店",
-		AmountFen:        1200,
-		OccurredAt:       time.Date(2026, 8, 5, 9, 0, 0, 0, time.UTC),
-		AccountPublicID:  "account-a",
-		CategoryPublicID: "category-a",
-		ConfidenceBPS:    9000,
+		Kind:          string(types.FinanceTransactionKindExpense),
+		Merchant:      "便利店",
+		AmountFen:     1200,
+		OccurredAt:    time.Date(2026, 8, 5, 9, 0, 0, 0, time.UTC),
+		ConfidenceBPS: 9000,
 	}}}
 }
 

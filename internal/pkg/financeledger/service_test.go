@@ -11,7 +11,8 @@ import (
 
 type ledgerRepositorySpy struct {
 	financecore.Repository
-	input financecore.TransactionInput
+	input        financecore.TransactionInput
+	accountPatch financecore.AccountPatchInput
 }
 
 func (s *ledgerRepositorySpy) CreateTransaction(_ context.Context, _ uint, _ string, _, _ string, input financecore.TransactionInput) (*financecore.TransactionDTO, error) {
@@ -26,6 +27,11 @@ func (s *ledgerRepositorySpy) CreateTransaction(_ context.Context, _ uint, _ str
 		CreatedAt:  input.OccurredAt,
 		Version:    1,
 	}, nil
+}
+
+func (s *ledgerRepositorySpy) UpdateAccountDetails(_ context.Context, _ uint, _, _ string, input financecore.AccountPatchInput) (*financecore.AccountBalance, error) {
+	s.accountPatch = input
+	return &financecore.AccountBalance{ID: "account-1", Name: *input.Name, Type: "debit", Institution: *input.Institution, LastFour: *input.LastFour, RecognitionAliases: *input.RecognitionAliases, BalanceFen: *input.BalanceFen, IncludeInNetWorth: *input.IncludeInNetWorth, TypeEditable: true}, nil
 }
 
 type categoryMatcherSpy struct {
@@ -66,4 +72,24 @@ func TestCreateTransactionAppliesCategoryRuleOnlyWhenCategoryIsEmpty(t *testing.
 		require.Zero(t, matcher.calls)
 		require.Equal(t, "chosen-category", repository.input.CategoryID)
 	})
+}
+
+func TestPatchAccountPassesOnlyExplicitFields(t *testing.T) {
+	repository := &ledgerRepositorySpy{}
+	service := NewService(repository)
+	name := "工资卡"
+	institution := "招商银行"
+	lastFour := "1234"
+	aliases := []string{"招行", "工资卡"}
+	balance := int64(880000)
+	include := false
+
+	result, err := service.PatchAccount(context.Background(), 7, "book-1", "account-1", AccountPatchRequest{Name: &name, Institution: &institution, LastFour: &lastFour, RecognitionAliases: &aliases, BalanceFen: &balance, IncludeInNetWorth: &include})
+
+	require.NoError(t, err)
+	require.Same(t, &name, repository.accountPatch.Name)
+	require.Nil(t, repository.accountPatch.Type)
+	require.Equal(t, aliases, result.RecognitionAliases)
+	require.False(t, result.IncludeInNetWorth)
+	require.True(t, result.TypeEditable)
 }
