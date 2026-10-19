@@ -26,6 +26,7 @@
         "pages/rules/index",
         "pages/export/index",
         "pages/privacy/index",
+        "pages/privacy-policy/index",
         "pages/occurrence/index",
         "pages/dev/index"
       ]

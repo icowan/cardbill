@@ -1,0 +1,19 @@
+<navigation-bar title="隐私政策" color="#171c18" background="#f4f6f1"></navigation-bar>
+<view class="page page--compact">
+  <view class="policy-head">
+    <view class="eyebrow">明账 · 隐私政策</view>
+    <view class="title">你的财务数据，你说了算</view>
+    <view class="policy-meta">最后更新：{{updatedAt}}</view>
+  </view>
+  <view class="surface policy-body">
+    <block wx:for="{{sections}}" wx:key="title">
+      <view class="policy-section">
+        <view class="policy-section__title">{{item.title}}</view>
+        <view class="policy-section__body">
+          <view wx:for="{{item.paragraphs}}" wx:key="*this" wx:for-item="para" class="policy-para">{{para}}</view>
+        </view>
+      </view>
+    </block>
+  </view>
+  <view class="policy-footnote">如果你对本政策有任何疑问，可以通过「设置 → 反馈」联系我们。</view>
+</view>

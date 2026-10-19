@@ -21,7 +21,10 @@ Page({
   },
   async load() {
     const gateway = app.globalData.gateway
-    if (!gateway) return
+    if (!gateway) {
+      this.setData({ notificationLoading: false, notificationError: app.globalData.bootstrapError || '服务未就绪' })
+      return
+    }
     const [notification, capabilitiesResult] = await Promise.all([gateway.notificationPreferences.get(), gateway.capabilities.get()])
     this.setData({ capabilities: capabilitiesResult.ok ? capabilitiesResult.data : null })
     this.setData({ notificationLoading: false, notificationError: notification.ok ? '' : notification.message })
@@ -29,7 +32,10 @@ Page({
   },
   async retryNotifications() {
     const gateway = app.globalData.gateway
-    if (!gateway) return
+    if (!gateway) {
+      this.setData({ notificationLoading: false, notificationError: app.globalData.bootstrapError || '服务未就绪' })
+      return
+    }
     this.setData({ notificationLoading: true, notificationError: '' })
     const result = await gateway.notificationPreferences.get()
     this.setData(result.ok ? { notificationLoading: false, notificationError: '' } : { notificationLoading: false, notificationError: result.message })

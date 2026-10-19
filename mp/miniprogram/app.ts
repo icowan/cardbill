@@ -29,12 +29,13 @@ App<IAppOption>({
     if (!store?.ready) return
     if (this.globalData.authLoginInFlight) return
     const inviteToken = this.globalData.pendingInviteToken
-    if (inviteToken && !store.requiresLogin && !store.requiresPrivacyConsent) {
+    if (inviteToken) {
+      if (store.requiresLogin || store.requiresPrivacyConsent) { this.redirectToLogin(); return }
       this.globalData.pendingInviteToken = undefined
       wx.reLaunch({ url: `/flows/pages/family/index?token=${encodeURIComponent(inviteToken)}` })
       return
     }
-    if (store.requiresLogin || store.requiresPrivacyConsent) {
+    if (store.requiresPrivacyConsent) {
       this.redirectToLogin()
       return
     }

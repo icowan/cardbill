@@ -9,6 +9,9 @@ GOINSTALL = $(GOCMD) install
 PID = .pid
 CGO_ENABLED = 0
 VERSION = $(shell git describe --tags --always --dirty)
+LOCAL_POSTGRES_CONTAINER ?= cardbill-postgres
+LOCAL_POSTGRES_HOST ?= 127.0.0.1
+LOCAL_POSTGRES_PORT ?= 25432
 
 GO_LDFLAGS = -ldflags="-X 'github.com/icowan/cardbill/cmd/service.version=$(VERSION)' -X 'github.com/icowan/cardbill/cmd/service.buildDate=$(shell date +%FT%T%z)' -X 'github.com/icowan/cardbill/cmd/service.gitCommit=$(shell git rev-parse --short HEAD)' -X 'github.com/icowan/cardbill/cmd/service.gitVersion=$(shell git version)' -X 'github.com/icowan/cardbill/cmd/service.gitBranch=$(shell git rev-parse --abbrev-ref HEAD)'"
 
@@ -20,13 +23,12 @@ ifneq (,$(wildcard ./.env))
     export
 endif
 
-.PHONY: account tenant run job cron migrate migrate-cronjob seed job-run job-list wechat wechat-menu-get wechat-menu-list wechat-menu-rollback wechat-menu-delete wechat-reply-list wechat-info email mingzhang-build mingzhang-run mingzhang-migrate mingzhang-test mingzhang-check
+.PHONY: account tenant run legacy-run job cron migrate migrate-cronjob seed job-run job-list wechat wechat-menu-get wechat-menu-list wechat-menu-rollback wechat-menu-delete wechat-reply-list wechat-info email mingzhang-build mingzhang-run mingzhang-migrate mingzhang-test mingzhang-check
 
 mingzhang-build:
 	GOCACHE=/tmp/cardbill-go-cache $(GOCMD) build -o ./bin/mingzhang ./cmd/mingzhang
 
-mingzhang-run:
-	GOCACHE=/tmp/cardbill-go-cache $(GOCMD) run ./cmd/mingzhang serve --migrate
+mingzhang-run: run
 
 mingzhang-migrate:
 	GOCACHE=/tmp/cardbill-go-cache $(GOCMD) run ./cmd/mingzhang migrate core up
@@ -52,6 +54,22 @@ build:
 	GO111MODULE=on GOPROXY=$(GOPROXY) go build -v -o $(BINARY_UNIX) $(GO_LDFLAGS) ./cmd/main.go
 
 run:
+	@set -eu; \
+	database_url="$${DATABASE_URL:-}"; \
+	if [ "$${DATABASE_DRIVER:-sqlite}" = "postgres" ] && [ -z "$$database_url" ]; then \
+		postgres_env="$$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(LOCAL_POSTGRES_CONTAINER)")"; \
+		postgres_user="$$(printf '%s\n' "$$postgres_env" | awk -F= '$$1 == "POSTGRES_USER" { print substr($$0, index($$0, "=") + 1) }')"; \
+		postgres_password="$$(printf '%s\n' "$$postgres_env" | awk -F= '$$1 == "POSTGRES_PASSWORD" { print substr($$0, index($$0, "=") + 1) }')"; \
+		postgres_db="$$(printf '%s\n' "$$postgres_env" | awk -F= '$$1 == "POSTGRES_DB" { print substr($$0, index($$0, "=") + 1) }')"; \
+		if [ -z "$$postgres_user" ] || [ -z "$$postgres_password" ] || [ -z "$$postgres_db" ]; then \
+			echo "cannot read PostgreSQL connection settings from container $(LOCAL_POSTGRES_CONTAINER)" >&2; \
+			exit 1; \
+		fi; \
+		database_url="$$(POSTGRES_USER="$$postgres_user" POSTGRES_PASSWORD="$$postgres_password" POSTGRES_DB="$$postgres_db" ruby -ruri -e 'print "postgres://#{URI.encode_www_form_component(ENV.fetch("POSTGRES_USER"))}:#{URI.encode_www_form_component(ENV.fetch("POSTGRES_PASSWORD"))}@$(LOCAL_POSTGRES_HOST):$(LOCAL_POSTGRES_PORT)/#{URI.encode_www_form_component(ENV.fetch("POSTGRES_DB"))}?sslmode=disable"')"; \
+	fi; \
+	exec env ENV=development AUTH_DEV_LOGIN_ENABLED=true DATABASE_URL="$$database_url" GOCACHE="$${GOCACHE:-/tmp/cardbill-go-cache}" $(GOCMD) run ./cmd/mingzhang serve --migrate
+
+legacy-run:
 	GOPROXY=$(GOPROXY) GO111MODULE=on go run ./cmd/main.go start-api -p :8080 -a $(APPNAME) --server.debug -n aigc-local --tracer.enable
 
 migrate:

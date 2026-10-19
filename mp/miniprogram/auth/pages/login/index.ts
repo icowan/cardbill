@@ -20,7 +20,7 @@ function requestWechatLoginCode(): Promise<string> {
 }
 
 Page({
-  data: { loading: false, error: '', displayName: '明账用户', policyVersion: DEFAULT_POLICY_VERSION, privacyNeedsAuthorization: true, privacyAgreed: false, appConsent: false, returnTo: '' },
+  data: { loading: false, error: '', displayName: '', policyVersion: DEFAULT_POLICY_VERSION, privacyNeedsAuthorization: true, privacyAgreed: false, appConsent: false, returnTo: '' },
   onLoad(options: Record<string, string | undefined>) {
     const session = app.globalData.store?.session
     this.setData({ returnTo: options.returnTo || '', policyVersion: session?.privacyPolicyVersion || DEFAULT_POLICY_VERSION, privacyNeedsAuthorization: session?.privacyConsentRequired ?? true })
@@ -29,6 +29,7 @@ Page({
   onPrivacyAuthorized() { this.setData({ privacyAgreed: true }); if (this.data.appConsent) void this.startLogin() },
   onConsentChange(event: WechatMiniprogram.CheckboxGroupChange) { this.setData({ appConsent: event.detail.value.includes('agree') }) },
   onDisplayNameInput(event: WechatMiniprogram.Input) { this.setData({ displayName: event.detail.value }) },
+  openPrivacy() { wx.navigateTo({ url: '/flows/pages/privacy-policy/index' }) },
   login() {
     if (this.data.privacyNeedsAuthorization && !this.data.privacyAgreed) { wx.showToast({ title: '请先完成微信隐私授权', icon: 'none' }); return }
     if (!this.data.appConsent) { wx.showToast({ title: '请先同意明账隐私政策', icon: 'none' }); return }

@@ -3,7 +3,8 @@ import { HttpFinanceGateway } from './http-gateway'
 
 export type MiniProgramEnvironment = 'develop' | 'trial' | 'release'
 export const API_BASE_URL_STORAGE_KEY = 'mingzhang.api-base-url.v1'
-export const DEFAULT_DEVELOPMENT_API_BASE_URL = 'http://10.107.171.67:8080'
+export const DEFAULT_DEVELOPMENT_API_BASE_URL = 'https://cardbill.nsini.com'
+export const DEFAULT_RELEASE_API_BASE_URL = 'https://cardbill.nsini.com'
 
 export function getEnvironment(): MiniProgramEnvironment { return wx.getAccountInfoSync().miniProgram.envVersion }
 
@@ -32,7 +33,8 @@ export function getConfiguredApiBaseURL(environment = getEnvironment(), override
     const stored = storedApiBaseURL()
     if (stored) return stored
   }
-  return environment === 'develop' ? DEFAULT_DEVELOPMENT_API_BASE_URL : ''
+  if (environment === 'develop') return DEFAULT_DEVELOPMENT_API_BASE_URL
+  return DEFAULT_RELEASE_API_BASE_URL
 }
 
 export function saveApiBaseURL(value: string): string {
