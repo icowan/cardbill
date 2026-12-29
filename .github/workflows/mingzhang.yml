@@ -31,12 +31,16 @@ jobs:
         working-directory: mp
       - run: make mingzhang-check
       - run: go test -race ./internal/repository/financecore ./internal/mingzhang/app
+      - name: Generate temporary migration keys
+        run: |
+          echo "JWT_SIGNING_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "WECHAT_OPENID_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "WECHAT_OPENID_KEY_VERSION=ci" >> "$GITHUB_ENV"
       - run: go run ./cmd/mingzhang migrate core up
         env:
           ENV: production
           DATABASE_DRIVER: postgres
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/mingzhang_test?sslmode=disable
-          JWT_SIGNING_KEY: 01234567890123456789012345678901
           WECHAT_APP_ID: ci
           WECHAT_APP_SECRET: ci-secret
       - run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d mingzhang_test -c 'CREATE EXTENSION IF NOT EXISTS vector'
@@ -45,7 +49,6 @@ jobs:
           ENV: production
           DATABASE_DRIVER: postgres
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/mingzhang_test?sslmode=disable
-          JWT_SIGNING_KEY: 01234567890123456789012345678901
           WECHAT_APP_ID: ci
           WECHAT_APP_SECRET: ci-secret
           VECTOR_ENABLED: true
