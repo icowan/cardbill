@@ -1,0 +1,77 @@
+<navigation-bar title="{{categoryEditorOpen?(categoryEditingId?'编辑分类规则':'新增分类规则'):recurringEditorOpen?(recurringEditingId?'编辑周期账规则':'新增周期账规则'):'记账规则'}}"/>
+<view class="page page--dock">
+  <view wx:if="{{!categoryEditorOpen&&!recurringEditorOpen}}" class="tabs">
+    <button wx:if="{{capabilities.rules}}" class="{{view==='category'?'selected':''}}" data-view="category" bindtap="switchView">分类规则</button>
+    <button wx:if="{{capabilities.recurring}}" class="{{view==='recurring'?'selected':''}}" data-view="recurring" bindtap="switchView">周期账规则</button>
+  </view>
+  <state-panel wx:if="{{loading}}" state="loading" title="正在读取规则"/>
+  <state-panel wx:elif="{{error||unavailable}}" state="error" title="暂时无法使用规则" message="{{error||'当前服务暂未开放此功能。'}}" action-label="重新读取" bind:action="load"/>
+  <block wx:elif="{{categoryEditorOpen}}">
+    <view class="feature"><mz-icon name="tags" tone="blue" badge="{{true}}" size="{{32}}"/><view>自动归类</view><text>仅匹配尚未分类的交易。</text></view>
+    <view class="surface">
+      <label class="field">商户关键字<input value="{{categoryMerchant}}" bindinput="inputCategoryMerchant" placeholder="如盒马"/></label>
+      <view class="field">交易分类<picker range="{{categories}}" range-key="name" value="{{categoryIndex}}" bindchange="changeCategory">{{categories[categoryIndex].name||'暂无分类'}} 〉</picker></view>
+      <label class="field">优先级<input type="number" value="{{categoryPriority}}" bindinput="inputCategoryPriority"/></label>
+    </view>
+    <view class="note">多个规则匹配时，优先使用数字更小的规则。</view>
+    <view class="surface section"><label class="field">启用规则<switch checked="{{categoryEnabled}}" bindchange="changeCategoryEnabled"/></label></view>
+    <button wx:if="{{categoryEditingId}}" class="text-button remove" data-id="{{categoryEditingId}}" bindtap="deleteCategoryRule">删除规则</button>
+    <view class="dock"><button class="primary" disabled="{{saving||!!deletingId}}" loading="{{saving}}" bindtap="saveCategoryRule">保存规则</button><button class="text-button" disabled="{{saving||!!deletingId}}" bindtap="cancelCategoryEditor">取消</button></view>
+  </block>
+  <block wx:elif="{{recurringEditorOpen}}">
+    <view class="section__head"><view class="section__title">交易信息</view></view>
+    <view class="surface">
+      <view class="field">类型<picker range="{{kindOptions}}" range-key="label" value="{{recurringKindIndex}}" bindchange="changeRecurringKind">{{kindOptions[recurringKindIndex].label}} 〉</picker></view>
+      <label class="field">商户或用途<input value="{{recurringMerchant}}" bindinput="inputRecurringMerchant" placeholder="如房租"/></label>
+      <label class="field">金额（元）<input type="digit" value="{{recurringAmount}}" bindinput="inputRecurringAmount" placeholder="0.00"/></label>
+      <view class="field">账户<picker range="{{accounts}}" range-key="name" value="{{recurringAccountIndex}}" bindchange="changeRecurringAccount">{{accounts[recurringAccountIndex].name||'请选择账户'}} 〉</picker></view>
+      <view class="field">分类<picker range="{{recurringCategories}}" range-key="name" value="{{recurringCategoryIndex}}" bindchange="changeRecurringCategory">{{recurringCategories[recurringCategoryIndex].name||'请选择分类'}} 〉</picker></view>
+    </view>
+    <view class="section__head"><view class="section__title">重复时间</view></view>
+    <view class="surface">
+      <view class="field">频率<picker range="{{frequencyOptions}}" range-key="label" value="{{recurringFrequencyIndex}}" bindchange="changeRecurringFrequency">{{frequencyOptions[recurringFrequencyIndex].label}} 〉</picker></view>
+      <label class="field">间隔<input type="number" value="{{recurringInterval}}" bindinput="inputRecurringInterval"/></label>
+      <label wx:if="{{recurringFrequencyIndex===2}}" class="field">每月几号<input type="number" value="{{recurringMonthday}}" bindinput="inputRecurringMonthday"/></label>
+      <view wx:if="{{recurringFrequencyIndex===1}}" class="field">星期<picker range="{{weekdayOptions}}" range-key="label" value="{{recurringWeekdayIndex}}" bindchange="changeRecurringWeekday">{{weekdayOptions[recurringWeekdayIndex].label}} 〉</picker></view>
+      <view class="field">时间<picker mode="time" value="{{recurringLocalTime}}" bindchange="inputRecurringTime">{{recurringLocalTime}} 〉</picker></view>
+      <view class="field">开始日期<picker mode="date" value="{{recurringStartDate}}" bindchange="inputRecurringStart">{{recurringStartDate}} 〉</picker></view>
+      <view class="field">结束日期<picker mode="date" start="{{recurringStartDate}}" value="{{recurringEndDate||recurringStartDate}}" bindchange="inputRecurringEnd">{{recurringEndDate||'不设结束日期'}} 〉</picker></view>
+      <button wx:if="{{recurringEndDate}}" class="text-button" bindtap="clearEnd">清除结束日期</button>
+    </view>
+    <view class="note">不填结束日期表示持续重复。日期超过当月天数时取月末。</view>
+    <view class="surface section"><label class="field">启用规则<switch checked="{{recurringEnabled}}" bindchange="changeRecurringEnabled"/></label></view>
+    <button wx:if="{{recurringEditingId}}" class="text-button remove" data-id="{{recurringEditingId}}" bindtap="deleteRecurringRule">删除规则</button>
+    <view class="dock"><button class="primary" disabled="{{saving||!!deletingId}}" loading="{{saving}}" bindtap="saveRecurringRule">保存规则</button><button class="text-button" disabled="{{saving||!!deletingId}}" bindtap="cancelRecurringEditor">取消</button></view>
+  </block>
+  <block wx:elif="{{view==='category'}}">
+    <view class="section__head"><view class="section__title">分类规则</view></view>
+    <view class="surface rule" wx:for="{{categoryRules}}" wx:key="id">
+      <view class="row">
+        <view class="edit" data-id="{{item.id}}" bindtap="openCategoryEditor"><mz-icon name="{{item.icon.name}}" tone="{{item.icon.tone}}" badge="{{true}}"/>
+          <view class="row__main"><view class="row__title">{{item.merchant}}</view><view class="row__meta">{{item.categoryName}} · 优先级 {{item.priority}}</view></view>
+          <mz-icon name="chevron-right" tone="muted" wx:if="{{writable}}" size="{{16}}"/>
+        </view>
+        <switch disabled="{{!writable||saving}}" data-id="{{item.id}}" checked="{{item.enabled}}" bindchange="toggleCategoryRule"/>
+      </view>
+    </view>
+    <view class="note" wx:if="{{!categoryRules.length}}">暂无分类规则</view>
+    <view class="note">商户名包含关键字时匹配分类。数字越小越优先，已选的分类不会被覆盖。</view>
+    <view class="dock" wx:if="{{writable}}"><button class="primary" bindtap="openCategoryEditor">＋ 新增规则</button></view>
+  </block>
+  <block wx:else>
+    <view class="section__head"><view class="section__title">周期账规则</view><button class="link" bindtap="pending">待确认 〉</button></view>
+    <view class="surface rule" wx:for="{{recurringRules}}" wx:key="id">
+      <view class="row">
+        <view class="edit" data-id="{{item.id}}" bindtap="openRecurringEditor"><mz-icon name="{{item.icon.name}}" tone="{{item.icon.tone}}" badge="{{true}}"/>
+          <view class="row__main"><view class="row__title">{{item.merchant}}</view><view class="row__meta">{{item.frequencyText}} · {{item.accountName}}</view></view>
+          <view class="row__value">{{hiddenAmount?'••••':item.amountText}}</view>
+        </view>
+        <switch disabled="{{!writable||saving}}" data-id="{{item.id}}" checked="{{item.enabled}}" bindchange="toggleRecurringRule"/>
+      </view>
+      <view class="field" data-id="{{item.id}}" bindtap="openRecurringEditor">下次生成<text>{{item.nextText}}</text></view>
+    </view>
+    <view class="note" wx:if="{{!recurringRules.length}}">暂无周期账规则</view>
+    <view class="note">到期后只生成待确认项，不会自动入账。</view>
+    <view class="dock" wx:if="{{writable}}"><button class="primary" bindtap="openRecurringEditor">＋ 新增规则</button></view>
+  </block>
+</view>

@@ -1,0 +1,17 @@
+.hero { overflow: hidden; position: relative; color: #361d18; padding-left: calc(var(--pad) + 6px); box-sizing: content-box; min-height: 219px; font-variant-numeric: tabular-nums; }
+.sky { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.sky-night { display: none; }
+.dusk { color: white; min-height: 197px; }
+.label, .value, .detail { position: relative; display: flex; align-items: center; }
+.label { margin-top: 19px; font-size: 16px; font-weight: 530; }
+.dusk .label { margin-top: 10px; }
+.privacy { display: flex; align-items: center; padding-left: 10px; width: 44px; height: 44px; opacity: .7; }
+.value { align-items: baseline; min-height: 46px; font-size: ~"min(12vw,50px)"; font-weight: 650; line-height: 1.14; letter-spacing: -.055em; }
+.long { font-size: ~"min(7vw,34px)"; }
+.symbol { margin-right: 6px; font-size: .6em; }
+.decimal { font-size: .68em; }
+.more { align-self: center; margin: 5px 0 0 10px; width: 8px; height: 8px; border-top: 1.8px solid currentColor; border-right: 1.8px solid currentColor; transform: rotate(45deg); opacity: .58; }
+.detail { min-height: 44px; font-size: 14px; font-weight: 500; }
+.detail .more { width: 6px; height: 6px; margin: 1px 0 0 6px; }
+.pressed { opacity: .6; }
+@media (prefers-color-scheme: dark) { .hero { color: white; } .sky-day { display: none; } .sky-night { display: block; } }

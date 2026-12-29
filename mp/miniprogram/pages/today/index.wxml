@@ -1,0 +1,62 @@
+<navigation-bar id="today-nav" back="{{false}}" scenic="{{!loading && !needsLogin && !error && (recent.length || safeStatus === 'ready') ? 'dawn' : ''}}" book-name="{{bookName}}" action-icon="settings" action-label="设置" bind:book="selectBook" bind:rightaction="openSettings"/>
+<view class="page skeleton" wx:if="{{loading}}" aria-label="正在整理账本">
+  <view/><view/><view/><view/><view/>
+</view>
+<view class="page guest" wx:elif="{{needsLogin}}">
+  <view class="emblem"><mz-icon name="book-open" tone="orange" size="{{36}}"/></view>
+  <view class="title">欢迎来到明账</view><view class="subtitle">整理日常支出，看看本月还有多少能安排。</view>
+  <view class="surface section">
+    <view class="row"><mz-icon name="scan-line" tone="orange" badge="{{true}}"/><view>日常记账<view class="row__meta">手填一笔，或用截图识别</view></view></view>
+    <view class="row"><mz-icon name="chart-column" tone="blue" badge="{{true}}"/><view>每周复盘<view class="row__meta">了解钱花在了哪里</view></view></view>
+    <view class="row"><mz-icon name="users" tone="violet" badge="{{true}}"/><view>一起记账<view class="row__meta">单独建立家庭账本</view></view></view>
+  </view>
+  <button class="primary section" bindtap="login">微信登录</button>
+  <view class="note">登录后才能查看个人流水。</view>
+</view>
+<view class="page failure" wx:elif="{{error}}">
+  <state-panel state="error" title="暂时连不上账本" message="{{error}}" action-label="重新加载" bind:action="retry"/>
+  <button wx:if="{{canConfigureApi}}" class="text-button" bindtap="openServerConfig">配置服务地址</button>
+</view>
+<view wx:elif="{{!recent.length && safeStatus !== 'ready'}}" class="page guest">
+  <view class="empty-art"><image class="empty-landscape" src="/assets/art/dawn.jpg" mode="aspectFill"/><view class="emblem"><mz-icon name="pen-line" tone="orange" size="{{32}}"/></view></view>
+  <view class="title">{{writable?'记下第一笔':'还没有流水'}}</view>
+  <view class="subtitle">{{writable?'账本已准备好，先从今天的一笔消费开始。':'家庭成员记下的账会出现在这里。'}}</view>
+  <block wx:if="{{writable}}">
+    <button class="primary section" bindtap="openManual">＋ 手动记一笔</button>
+    <button class="text-button" bindtap="openCapture">上传凭证</button>
+    <view class="surface section row" bindtap="editBaseline"><mz-icon name="wallet" tone="blue" badge="{{true}}"/><view>补充月收入<view class="row__meta">有了收入才能计算可安排金额</view></view><mz-icon name="chevron-right" tone="muted"/></view>
+  </block>
+</view>
+<block wx:else>
+  <amount-hero label="本月可安排" amount="{{amountText}}" status="{{safeStatus}}" detail="{{safeStatus==='ready' ? '本周支出  '+(hiddenAmount?'••••':weekSpentText) : '补充月收入后查看'}}" hidden-amount="{{hiddenAmount}}" bind:privacy="togglePrivacy" bind:explain="explain"/>
+  <view class="page home">
+    <view class="action-grid quick" wx:if="{{writable}}">
+      <button class="primary" bindtap="openManual"><mz-icon name="plus" tone="white" size="{{22}}"/>记一笔</button>
+      <button class="secondary" bindtap="openCapture"><mz-icon name="scan-line" tone="orange" size="{{22}}"/>凭证识别</button>
+    </view>
+    <view class="todo" wx:if="{{tasks.length}}">
+      <view class="section__head"><view class="section__title">待处理</view></view>
+      <view class="surface">
+        <view class="row" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" aria-role="button" hover-class="touch">
+          <mz-icon name="{{item.id==='recognition-inbox'?'scan-text':item.id==='complete-baseline'?'wallet':item.id==='goal-control_spending'?'chart-pie':'credit-card'}}" tone="{{item.id==='recognition-inbox'?'orange':'blue'}}" badge="{{true}}" size="{{18}}"/>
+          <view class="row__main">{{item.id==='recognition-inbox'?'识别结果待确认':item.title}}</view>
+          <text class="row__meta">{{item.id==='recognition-inbox'? recognitionReviewCount+' 笔':item.detail}}</text>
+          <mz-icon name="chevron-right" tone="muted" size="{{16}}"/>
+        </view>
+      </view>
+    </view>
+    <view class="section__head"><view class="section__title">最近流水</view><button class="link" bindtap="allRecords">全部<mz-icon name="chevron-right" tone="muted" size="{{15}}"/></button></view>
+    <ledger-list wx:if="{{recent.length}}" items="{{recent}}" hidden-amount="{{hiddenAmount}}" bind:select="openTransaction"/>
+    <state-panel wx:else state="empty" title="还没有流水" message="记下的收支会按发生时间出现在这里。"/>
+  </view>
+</block>
+<mz-sheet title="本月可安排" show="{{showDetails}}" bind:close="closeDetails">
+  <view class="surface">
+    <view class="row" wx:for="{{breakdown}}" wx:key="label">
+      <view class="dot" style="background:var(--{{item.tone}})"/><view class="row__main">{{item.label}}</view>
+      <view class="row__value">{{item.text}}</view>
+    </view>
+  </view>
+  <view class="note">只预留本月到期且仍未还清的期初欠款，待确认的凭证暂不计入。</view>
+  <button class="primary section" bindtap="allRecords">查看本月流水</button>
+</mz-sheet>

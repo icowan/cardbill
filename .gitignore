@@ -1,2 +1,16 @@
 .idea/
 app.cfg
+.gstack/
+.env
+.env.*
+!.env.example
+!.env.*.example
+.codex/config.toml
+.claude/settings.local.json
+/.worktrees/
+storage/
+/mingzhang
+mp/node_modules/
+mp/dist/
+mp/miniprogram/miniprogram_npm/
+mp/project.private.config.json

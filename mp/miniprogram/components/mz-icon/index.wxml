@@ -1,0 +1,3 @@
+<view class="icon {{tone}} {{badge ? 'badge' : ''}}" style="font-size:{{size}}px" aria-hidden="true">
+  <view class="crop"><image src="/assets/symbols/{{name}}.png" class="strip" mode="scaleToFill" /></view>
+</view>

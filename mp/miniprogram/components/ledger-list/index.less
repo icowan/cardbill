@@ -1,0 +1,10 @@
+.ledger { border-radius: 21px; background: var(--surface); }
+.entry { display: flex; align-items: center; gap: 12px; min-height: 63px; padding: 0 16px; position: relative; }
+.entry + .entry::before { content: ""; position: absolute; top: 0; left: 68px; right: 0; height: .5px; background: var(--line); }
+.main { flex: 1; min-width: 0; padding: 8px 0; }
+.merchant { font-size: 16px; font-weight: 550; word-break: break-all; }
+.meta { font-size: 13px; margin-top: 2px; color: var(--muted); }
+.amount { max-width: 52%; overflow-wrap: anywhere; font-size: 17px; font-weight: 580; text-align: right; }
+.income { color: var(--green); }
+.transfer { color: var(--blue); }
+.pressed { opacity: .62; }

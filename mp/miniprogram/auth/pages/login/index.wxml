@@ -1,0 +1,24 @@
+<navigation-bar title="" back="{{true}}" transparent="{{true}}" />
+<view class="landscape" style="padding-top:{{navHeight + 8}}px">
+  <image class="landscape__bg dawn" src="/assets/art/dawn.jpg" mode="aspectFill" />
+  <image class="landscape__bg dusk" src="/assets/art/dusk.jpg" mode="aspectFill" />
+  <image class="mark" src="/assets/art/mark.png" />
+  <view class="name">明账</view>看清每一笔，安排好每一天。
+</view>
+<view class="page login-page">
+  <view class="surface">
+    <label class="field">显示名称<input class="field-input" type="nickname" value="{{displayName}}" maxlength="24" bindinput="onDisplayNameInput" placeholder="选填，可使用微信昵称" /></label>
+  </view>
+  <view class="note">显示名称用于家庭账本。不填也可以继续。</view>
+  <checkbox-group bindchange="onConsentChange">
+    <label class="consent-label">
+      <checkbox value="agree" checked="{{appConsent}}" color="#ff5b29" />
+      <view class="consent-copy">我已阅读并同意<text class="link" catchtap="openPrivacy">《明账隐私政策》</text></view>
+    </label>
+  </checkbox-group>
+  <button wx:if="{{privacyNeedsAuthorization && !privacyAgreed}}" class="primary-button" open-type="agreePrivacyAuthorization" disabled="{{loading || !appConsent}}" bindagreeprivacyauthorization="onPrivacyAuthorized">同意微信隐私并继续</button>
+  <button wx:else class="primary-button" loading="{{loading}}" disabled="{{loading || !appConsent}}" bindtap="login"><mz-icon name="message-circle" tone="{{appConsent ? 'white' : 'muted'}}" />{{renewConsent ? '同意并继续' : '微信登录'}}</button>
+  <view wx:if="{{error}}" class="error-message" aria-role="alert">{{error}}</view>
+  <button wx:if="{{!renewConsent}}" class="guest" disabled="{{loading}}" bindtap="browse">先逛逛</button>
+  <view class="footnote"><mz-icon name="lock-keyhole" tone="muted" size="{{14}}"/>只在你确认登录后读取账本。</view>
+</view>

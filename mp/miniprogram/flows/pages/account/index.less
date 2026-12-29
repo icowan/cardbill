@@ -1,0 +1,30 @@
+.between,.bank-name,.cash,.hint { display:flex; align-items:center; gap:10px; }
+.between { justify-content:space-between; }
+.section__title { margin:22px 4px 12px; }
+.section__title:first-child { margin-top:6px; }
+.bank { color:white; background:linear-gradient(130deg,#2a4e8f,#4084ed); padding:24px; border-radius:24px; position:relative; overflow:hidden; }
+.bank::before { content:''; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(145deg,transparent 0,transparent 10px,#ffffff12 11px,transparent 12px); }
+.bank.red { background:linear-gradient(130deg,#a92e34,#e33f44); box-shadow:0 10px 18px #cf333227; }
+.bank.green { background:linear-gradient(130deg,#116f58,#17a883); }
+.bank-name { font-weight:600; min-width:0; overflow-wrap:anywhere; }
+.bank .link { color:white; flex-shrink:0; }
+.caption { font-size:14px; margin:24px 0 4px; opacity:.88; }
+.amount { font-size:33px; font-weight:650; letter-spacing:-1px; margin-bottom:22px; overflow-wrap:anywhere; }
+.field text { max-width:64%; text-align:right; overflow-wrap:anywhere; }
+.state { font-size:13px; color:var(--amber); }
+.track-wrap { padding:14px 18px; }
+.track,.track view { background:var(--well); border-radius:5px; height:8px; }
+.track view { background:var(--green); }
+.repay-label { font-size:14px; color:var(--muted); margin:20px 4px 6px; }
+.cash { font-size:28px; font-weight:600; margin:0 4px 24px; }
+.cash input { flex:1; min-width:0; font-size:46px; height:64px; }
+.hint { font-size:14px; padding:15px; align-items:flex-start; margin-top:14px; line-height:1.6; border-radius:16px; background:rgba(47,119,227,.08); }
+.warning { color:var(--red); margin-top:16px; }
+.timeline-day { border-left:1px solid var(--line); margin-left:10px; padding:10px 0 8px 18px; }
+.date { font-size:14px; color:var(--muted); margin-bottom:8px; }
+.date::before { content:''; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--brand); margin:0 14px 0 -23px; }
+.income { color:var(--green); }
+.transfer { color:var(--blue); }
+.feature,.metric { text-align:center; padding:28px 12px; color:var(--muted); }
+.feature>view { margin:15px auto 8px; color:var(--ink); font-size:26px; font-weight:650; }
+.metric .amount { color:var(--ink); margin:6px 0 0; }

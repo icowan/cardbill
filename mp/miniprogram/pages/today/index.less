@@ -1,0 +1,23 @@
+.home { padding-top: 0; }
+.quick { position: relative; margin-top: -26px; }
+.quick button { min-height: 55px; box-shadow: 0 3px 9px rgba(62,22,17,.06),0 9px 25px -10px rgba(88,40,16,.17); }
+.quick .primary { background: linear-gradient(155deg,#ff702d,#f54923); }
+.quick .secondary { background: var(--surface); color: var(--ink); }
+.home .section__head { margin-top: 8px; min-height: 42px; }
+.todo .row { min-height: 59px; font-size: 15px; font-weight: 550; }
+.todo .row__meta { margin: 0; max-width: 38%; text-align: right; font-weight: 400; }
+.link { color: var(--muted); font-weight: 400; gap: 1px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; }
+.guest { text-align: center; padding-top: 44px; }
+.guest .surface { text-align: left; }
+.guest .section { margin-top: 25px; }
+.guest .row { min-height: 73px; }
+.emblem { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; margin: 0 auto 17px; background: var(--surface); border-radius: 50%; box-shadow: 0 5px 21px rgba(40,41,48,.08); }
+.empty-art { position: relative; margin: 0 auto 36px; height: 145px; width: 86%; }
+.empty-landscape { width: 100%; height: 100%; border-radius: 120px 120px 18px 18px; }
+.empty-art .emblem { position: absolute; left: calc(50% - 36px); bottom: -40px; }
+.failure { padding-top: 20vh; }
+.skeleton view { margin-top: 16px; height: 74px; border-radius: 20px; background: linear-gradient(110deg,var(--well),var(--surface)); }
+.skeleton view:first-child { height: 176px; }
+.skeleton view:nth-child(2) { height: 54px; margin-bottom: 32px; }
+@media (prefers-contrast: more) { .quick .primary { background: #bf380f; } }

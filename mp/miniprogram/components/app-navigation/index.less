@@ -1,0 +1,11 @@
+.weui-navigation-bar { position: fixed; z-index: 20; top: 0; left: 0; width: 100%; display: flex; align-items: center; box-sizing: border-box; background: var(--fog); color: var(--ink); backdrop-filter: saturate(160%) blur(20px); }
+.clear { background: transparent; backdrop-filter: none; }
+.night { color: white; }
+.weui-navigation-bar__back, .weui-navigation-bar__right-action, .book { position: absolute; height: 44px; display: flex; align-items: center; justify-content: center; }
+.weui-navigation-bar__back, .weui-navigation-bar__right-action { width: 44px; }
+.weui-navigation-bar__back { left: 6px; }
+.arrow { width: 12px; height: 12px; border-left: 2.5px solid currentColor; border-bottom: 2.5px solid currentColor; border-radius: 1px; transform: rotate(45deg); }
+.weui-navigation-bar__center { flex: 1; min-width: 0; height: 44px; font-weight: 600; font-size: 17px; text-align: center; line-height: 44px; pointer-events: none; }
+.weui-navigation-bar__center text, .book text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.book { left: var(--pad); gap: 6px; font-weight: 600; font-size: 16px; }
+.mark { width: 25px; height: 25px; flex-shrink: 0; }

@@ -1,0 +1,20 @@
+.ticket { margin-top:6px; padding-bottom:8px; }
+.head,.feature { text-align:center; padding:28px 12px; font-size:18px; font-weight:600; overflow-wrap:anywhere; }
+.head>view,.feature>view { margin:10px 0 6px; }
+.head text,.feature text { color:var(--muted); font-size:14px; font-weight:400; }
+.feature { font-size:25px; }
+.amount { font-size:34px; line-height:1.15; letter-spacing:-1px; }
+.income { color:var(--green); }
+.transfer { color:var(--blue); }
+.tear { position:relative; border-top:1px dashed var(--line); margin:0 0 8px; }
+.tear::before,.tear::after { content:''; position:absolute; width:24px; height:24px; border-radius:50%; top:-12px; background:var(--paper); }
+.tear::before { left:-12px; }
+.tear::after { right:-12px; }
+.center { text-align:center; }
+.remove,.failure { color:var(--red); margin-top:14px; }
+.destructive { background:var(--red); margin-top:16px; }
+.check,.circle { width:21px; height:21px; border-radius:50%; }
+.check { display:flex; align-items:center; justify-content:center; background:var(--brand); }
+.circle { border:1px solid var(--muted); }
+.active { background:rgba(251,87,43,.055); }
+.field text { max-width:70%; overflow-wrap:anywhere; }

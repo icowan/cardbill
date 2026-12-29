@@ -1,0 +1,15 @@
+.steps { display: flex; gap: 6px; align-items: center; margin: 8px 0 26px; font-size: 13px; color: var(--muted); }
+.steps view { flex: 1; height: 5px; border-radius: 6px; background: var(--line); }
+.steps .done { background: var(--brand); }
+.option { margin-bottom: 12px; border: 2px solid transparent; text-align: left; min-height: 80px; color: var(--ink); background: var(--surface); }
+.option.picked { border-color: var(--brand); }
+.tick { display: flex; align-items: center; justify-content: center; width: 21px; height: 21px; border-radius: 50%; border: 1px solid var(--line); }
+.picked .tick, .tick.on { background: var(--brand); border-color: var(--brand); }
+.summary { padding: 20px; font-size: 14px; }
+.summary .money { font-size: 30px; margin: 8px 0; font-weight: 600; overflow-wrap: anywhere; }
+.form-error { color: var(--red); font-size: 14px; margin-bottom: 8px; }
+.actions { display: flex; align-items: center; gap: 16px; }
+.actions .primary { flex: 1; }
+.actions .text-button, .section__head .text-button, .row .text-button { width: auto; min-width: 44px; }
+.chip-row { flex-wrap: wrap; margin-bottom: 12px; }
+label.field { box-sizing: border-box; }

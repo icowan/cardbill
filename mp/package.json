@@ -1,0 +1,37 @@
+{
+  "name": "mingzhang-miniprogram",
+  "version": "1.0.0",
+  "description": "明账原生微信小程序前端与服务端 API 调试运行时",
+  "scripts": {
+    "build:weapp": "node scripts/build-weapp.mjs",
+    "assets:icons": "node scripts/generate-icons.mjs",
+    "test": "vitest run",
+    "lint": "tsc --noEmit",
+    "e2e": "node scripts/e2e-check.mjs && node scripts/devtools-e2e.mjs",
+    "e2e:ledger": "node scripts/ledger-e2e.mjs",
+    "e2e:static": "node scripts/e2e-check.mjs",
+    "e2e:devtools": "node scripts/devtools-e2e.mjs",
+    "e2e:devtools:required": "node scripts/devtools-e2e.mjs --required",
+    "check:design": "node scripts/check-design.mjs",
+    "check": "npm run lint && npm test && npm run e2e && npm run check:design"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "mobx-miniprogram": "^6.12.3",
+    "mobx-miniprogram-bindings": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "jsdom": "^29.1.1",
+    "less": "^4.9.1",
+    "lucide-static": "^1.24.0",
+    "miniprogram-api-typings": "^5.1.2",
+    "miniprogram-automator": "^0.12.1",
+    "miniprogram-simulate": "^1.6.2",
+    "playwright": "^1.61.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  }
+}

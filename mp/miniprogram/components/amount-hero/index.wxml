@@ -1,0 +1,16 @@
+<view class="hero {{scenic}}" style="padding-top:{{top}}px;">
+  <image wx:if="{{scenic==='dawn'}}" class="sky sky-day" src="/assets/art/dawn.jpg"/>
+  <image class="sky {{scenic==='dawn'?'sky-night':''}}" src="/assets/art/dusk.jpg"/>
+  <view class="label">{{label}}
+    <view bindtap="privacy" class="privacy" hover-class="pressed" aria-role="button" aria-label="{{hiddenAmount?'显示金额':'隐藏金额'}}">
+      <mz-icon name="{{hiddenAmount?'eye-off':'eye'}}" tone="{{scenic==='dusk'?'white':'ink'}}" size="{{18}}"/>
+    </view>
+  </view>
+  <view class="value {{integer.length>8?'long':''}}" aria-label="{{label}} {{hiddenAmount?'已隐藏':amount}}" bindtap="explain" hover-class="pressed">
+    <block wx:if="{{status!=='ready'}}">—</block>
+    <block wx:elif="{{hiddenAmount}}">••••••</block>
+    <block wx:else><text class="symbol">{{symbol}}</text><text>{{integer}}</text><text class="decimal">{{decimal}}</text></block>
+    <view wx:if="{{scenic==='dawn'}}" class="more"/>
+  </view>
+  <view class="detail" wx:if="{{detail}}" bindtap="explain">{{detail}}<view wx:if="{{scenic==='dusk'}}" class="more"/></view>
+</view>

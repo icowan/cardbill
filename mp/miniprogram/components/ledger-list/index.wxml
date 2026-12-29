@@ -1,0 +1,7 @@
+<view class="ledger">
+  <view wx:for="{{items}}" wx:key="id" class="entry" data-id="{{item.id}}" bindtap="select" hover-class="pressed" aria-role="button">
+    <mz-icon name="{{item.icon.name}}" tone="{{item.icon.tone}}" badge="{{true}}"/>
+    <view class="main"><view class="merchant">{{item.merchant}}</view><view class="meta">{{item.category || item.kindText}} · {{item.dateText}}</view></view>
+    <view class="amount {{item.amountTone}}"><text wx:if="{{hiddenAmount}}">••••</text><block wx:else>{{item.amountPrefix}}{{item.amountText}}</block></view>
+  </view>
+</view>

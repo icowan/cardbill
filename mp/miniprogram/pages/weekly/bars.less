@@ -1,0 +1,9 @@
+.bars { display:flex; height:124px; gap:4px; margin-top:20px; background:repeating-linear-gradient(to bottom,var(--line) 0,var(--line) 1px,transparent 1px,transparent 32px); }
+.bars button { flex:1; min-width:0; display:block; padding:0; color:var(--muted); font-size:13px; }
+.scale { height:96px; position:relative; }
+.bar { position:absolute; left:19%; width:62%; border-radius:6px 6px 2px 2px; background:var(--brand); opacity:.3; }
+.negative { background:var(--blue); border-radius:2px 2px 6px 6px; }
+.marker { position:absolute; width:100%; left:0; height:1px; background:var(--line); }
+.bars .active { color:var(--accent); font-weight:650; }
+.active .bar { opacity:1; }
+.bars text { display:block; line-height:28px; }

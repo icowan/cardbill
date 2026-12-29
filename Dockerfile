@@ -1,4 +1,4 @@
-FROM golang:latest as build-env
+FROM golang:alpine3.24 as build-env
 
 ENV GO111MODULE=on
 ENV BUILDPATH=github.com/icowan/cardbill

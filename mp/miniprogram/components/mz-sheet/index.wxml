@@ -1,0 +1,10 @@
+<view wx:if="{{visible}}" class="overlay">
+  <view class="dim" style="opacity:{{opacity}}" bindtap="dismiss" catchtouchmove="noop" aria-label="关闭" aria-role="button"/>
+  <view class="sheet" style="transform:translate3d(0,{{offset}}px,0)">
+    <view class="head" bindtouchstart="grab" catchtouchmove="drag" bindtouchend="release" bindtouchcancel="cancel">
+      <view class="handle"/><view class="heading">{{title}}</view>
+      <view class="dismiss" bindtap="dismiss" aria-label="关闭" aria-role="button"><mz-icon name="x" size="{{21}}"/></view>
+    </view>
+    <scroll-view scroll-y class="body"><slot/></scroll-view>
+  </view>
+</view>

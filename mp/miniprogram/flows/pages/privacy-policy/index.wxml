@@ -1,0 +1,18 @@
+<navigation-bar title="隐私政策"></navigation-bar>
+<view class="page page--dock">
+  <view class="policy-head">
+    <view class="title">明账隐私政策</view>
+    <view class="policy-meta">最后更新：{{updatedAt}}</view>
+  </view>
+  <view class="policy-body">
+    <block wx:for="{{sections}}" wx:key="title">
+      <view class="policy-section">
+        <view class="policy-section__title">{{item.title}}</view>
+        <view class="policy-section__body">
+          <view wx:for="{{item.paragraphs}}" wx:key="*this" wx:for-item="para" class="policy-para">{{para}}</view>
+        </view>
+      </view>
+    </block>
+  </view>
+  <view class="dock"><button class="secondary" bindtap="back">返回</button></view>
+</view>

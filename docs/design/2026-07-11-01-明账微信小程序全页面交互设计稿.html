@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>明账微信小程序全页面交互设计稿</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f4f6f1;
+      --surface: #ffffff;
+      --surface-soft: #edf1ec;
+      --fg: #171c18;
+      --muted: #667069;
+      --border: #d8ded9;
+      --accent: #176b4d;
+      --accent-soft: #e2ede7;
+      --highlight: #d8f04a;
+      --highlight-soft: #f3f9ca;
+      --info: #356ac3;
+      --info-soft: #e9eff9;
+      --warning: #a66400;
+      --warning-soft: #f8ead2;
+      --danger: #c33d36;
+      --danger-soft: #fae8e6;
+      --white: #ffffff;
+      --black: #000000;
+      --overlay: rgba(23, 28, 24, .46);
+      --shadow: rgba(23, 28, 24, .12);
+      --font-body: "Alibaba PuHuiTi 3.0", "Noto Sans SC", sans-serif;
+      --font-editorial: "Source Han Serif SC", "Noto Serif SC", serif;
+      --font-number: "IBM Plex Sans Condensed", "Noto Sans SC", sans-serif;
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+      --device-radius: 30px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #151915;
+      --surface: #202620;
+      --surface-soft: #282f29;
+      --fg: #f3f6f1;
+      --muted: #aab4ad;
+      --border: #3a443c;
+      --accent: #62b891;
+      --accent-soft: #263a30;
+      --highlight: #c6dd45;
+      --highlight-soft: #343d25;
+      --info: #76a2ef;
+      --info-soft: #26344b;
+      --warning: #e8aa45;
+      --warning-soft: #463720;
+      --danger: #ef7b73;
+      --danger-soft: #472d2c;
+      --white: #ffffff;
+      --black: #000000;
+      --overlay: rgba(0, 0, 0, .58);
+      --shadow: rgba(0, 0, 0, .34);
+    }
+
+    * { box-sizing: border-box; }
+    html { background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--fg);
+      background: var(--bg);
+      font-family: var(--font-body);
+      font-size: 16px;
+      letter-spacing: 0;
+    }
+    button, select { font: inherit; letter-spacing: 0; }
+    button { cursor: pointer; }
+    button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
+    a { color: var(--info); }
+    a:visited { color: var(--accent); }
+
+    .workspace {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 68px;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--fg);
+      border-radius: var(--radius-md);
+      font-family: var(--font-number);
+      font-weight: 600;
+      flex: 0 0 auto;
+    }
+    .brand strong, .brand span { display: block; }
+    .brand strong { font-size: 16px; }
+    .brand span { margin-top: 2px; color: var(--muted); font-size: 13px; }
+    .toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .control, .icon-button {
+      min-height: 44px;
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+    }
+    .control { padding: 0 12px; }
+    .icon-button { min-width: 44px; display: inline-grid; place-items: center; padding: 0 12px; }
+    .icon-button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(390px, 1fr) 300px;
+      min-height: 0;
+    }
+    .sidebar, .inspector {
+      position: sticky;
+      top: 68px;
+      height: calc(100vh - 68px);
+      overflow: auto;
+      padding: 18px;
+      background: var(--surface);
+    }
+    .sidebar { border-right: 1px solid var(--border); }
+    .inspector { border-left: 1px solid var(--border); }
+    .panel-title { margin: 0 0 12px; font-size: 14px; color: var(--muted); font-weight: 500; }
+    .page-group + .page-group { margin-top: 20px; }
+    .page-group h2 { margin: 0 0 8px; font-size: 15px; }
+    .page-link {
+      width: 100%;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 9px;
+      color: var(--muted);
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      text-align: left;
+    }
+    .page-link:hover, .page-link.active { color: var(--fg); background: var(--surface-soft); }
+    .page-link small { font-family: var(--font-number); color: var(--muted); }
+
+    .canvas {
+      min-width: 0;
+      padding: 28px;
+      overflow: auto;
+    }
+    .prototype-view { min-height: calc(100vh - 124px); display: grid; place-items: center; }
+    .prototype-view[hidden], .gallery-view[hidden] { display: none; }
+    .device {
+      position: relative;
+      width: 390px;
+      height: 844px;
+      overflow: hidden;
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: var(--device-radius);
+      background: var(--bg);
+      box-shadow: 0 24px 70px var(--shadow);
+    }
+    .device-header {
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px 6px 18px;
+    }
+    .device-time { font: 13px var(--font-number); }
+    .capsule { width: 84px; height: 32px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+    .screen {
+      height: 726px;
+      overflow-y: auto;
+      padding: 8px 18px 104px;
+      scrollbar-width: none;
+    }
+    .screen::-webkit-scrollbar { display: none; }
+    .screen-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+    .screen-title { min-width: 0; }
+    .screen-title p { margin: 0 0 3px; color: var(--accent); font-size: 13px; font-weight: 600; }
+    .screen-title h1 { margin: 0; font-size: 24px; line-height: 1.3; font-weight: 600; }
+    .screen-action {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      flex: 0 0 auto;
+    }
+    .screen-action svg, .row-icon svg, .nav-icon svg, .button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .hero { padding: 24px 0 22px; border-bottom: 1px solid var(--border); }
+    .hero-label { color: var(--muted); font-size: 14px; }
+    .hero-value { margin-top: 4px; font: 600 42px/1.1 var(--font-number); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .hero-copy { margin: 9px 0 0; color: var(--muted); font-size: 16px; line-height: 1.65; }
+    .hero-copy strong { color: var(--fg); font-weight: 600; box-shadow: inset 0 -.24em 0 var(--highlight); }
+    .screen-section { padding: 21px 0 0; }
+    .section-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+    .section-header h2 { margin: 0; font-size: 18px; line-height: 1.4; }
+    .section-header span { color: var(--muted); font-size: 13px; }
+    .phone-list { border-top: 1px solid var(--border); }
+    .list-row {
+      min-height: 58px;
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .row-icon { width: 32px; height: 32px; display: grid; place-items: center; color: var(--accent); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+    .row-copy { min-width: 0; }
+    .row-copy strong { display: block; font-size: 16px; line-height: 1.35; font-weight: 500; }
+    .row-copy small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .row-value { color: var(--fg); font: 500 15px var(--font-number); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .annotation { margin-top: 17px; padding: 13px 12px; border-top: 1px solid var(--highlight); border-bottom: 1px solid var(--highlight); background: var(--highlight-soft); }
+    .annotation small { display: block; color: var(--muted); font-size: 13px; }
+    .annotation strong { display: block; margin-top: 4px; font-size: 16px; line-height: 1.5; }
+    .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+    .button {
+      min-height: 48px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 0 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      color: var(--fg);
+      font-weight: 600;
+    }
+    .button.primary { grid-column: 1 / -1; color: var(--white); border-color: var(--accent); background: var(--accent); }
+    .bottom-nav {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 66px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .nav-item { min-height: 66px; display: grid; place-items: center; align-content: center; gap: 2px; color: var(--muted); border: 0; background: transparent; font-size: 12px; }
+    .nav-item.active { color: var(--accent); font-weight: 600; }
+    .nav-icon { height: 23px; display: grid; place-items: center; }
+    .state-layer { position: absolute; inset: 52px 0 66px; z-index: 20; display: grid; place-items: center; padding: 24px; background: var(--overlay); }
+    .state-layer[hidden] { display: none; }
+    .state-dialog { width: 100%; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+    .state-dialog h2 { margin: 0; font-size: 20px; }
+    .state-dialog p { margin: 9px 0 0; color: var(--muted); font-size: 16px; line-height: 1.6; }
+    .state-dialog .button { width: 100%; margin-top: 16px; }
+    .skeleton { display: grid; gap: 10px; }
+    .skeleton span { display: block; height: 14px; border-radius: var(--radius-sm); background: var(--surface-soft); }
+    .skeleton span:nth-child(2) { width: 74%; }
+    .skeleton span:nth-child(3) { width: 48%; }
+
+    .inspector section + section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+    .inspector h2 { margin: 0 0 10px; font-size: 16px; }
+    .inspector p, .inspector li { color: var(--muted); font-size: 14px; line-height: 1.65; }
+    .inspector ul { margin: 0; padding-left: 18px; }
+    .state-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .state-button { min-height: 44px; padding: 7px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--fg); background: var(--surface); font-size: 13px; }
+    .state-button.active { border-color: var(--accent); background: var(--accent-soft); }
+
+    .gallery-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 24px; }
+    .gallery-head h1 { margin: 0; font-size: 28px; }
+    .gallery-head p { max-width: 640px; margin: 0; color: var(--muted); line-height: 1.6; }
+    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 18px; }
+    .gallery-card { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+    .gallery-card button { width: 100%; padding: 0; color: inherit; border: 0; background: transparent; text-align: left; }
+    .gallery-card h2 { margin: 10px 0 2px; font-size: 15px; }
+    .gallery-card p { margin: 0; color: var(--muted); font-size: 12px; }
+    .mini-device { position: relative; width: 100%; aspect-ratio: 390 / 620; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
+    .mini-screen { position: absolute; inset: 0; padding: 14px; }
+    .mini-line { height: 6px; margin-top: 7px; background: var(--border); border-radius: var(--radius-sm); }
+    .mini-line.short { width: 48%; }
+    .mini-hero { height: 54px; margin-top: 16px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--highlight-soft); }
+    .mini-row { height: 34px; border-bottom: 1px solid var(--border); }
+    .mini-accent { width: 38%; height: 7px; margin-top: 12px; background: var(--accent); border-radius: var(--radius-sm); }
+    .gallery-states { margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--border); }
+    .gallery-states h2 { margin: 0 0 14px; font-size: 22px; }
+    .state-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+    .state-swatch { min-height: 108px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+    .state-swatch strong { display: block; }
+    .state-swatch p { margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+    @media (max-width: 1120px) {
+      .layout { grid-template-columns: 220px 1fr; }
+      .inspector { position: static; grid-column: 1 / -1; height: auto; border-top: 1px solid var(--border); border-left: 0; }
+      .state-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    @media (max-width: 760px) {
+      body { overflow-x: hidden; }
+      .workspace, .toolbar, .layout, .sidebar, .canvas, .inspector { width: 100%; max-width: 100vw; min-width: 0; }
+      .toolbar { align-items: flex-start; flex-direction: column; }
+      .toolbar-actions { width: 100%; justify-content: flex-start; }
+      .layout { display: block; }
+      .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+      .page-groups { display: flex; gap: 16px; width: 100%; max-width: calc(100vw - 36px); overflow-x: auto; }
+      .page-group { min-width: 210px; }
+      .page-group + .page-group { margin-top: 0; }
+      .canvas { padding: 18px 0; }
+      .prototype-view { place-items: start center; }
+      .device { width: min(390px, 100vw); height: 844px; border-radius: 0; }
+      .inspector { padding: 18px; }
+      .state-grid { grid-template-columns: 1fr 1fr; }
+      .gallery-head { padding: 0 16px; align-items: start; flex-direction: column; }
+      .gallery-grid, .gallery-states { margin-inline: 16px; }
+      .gallery-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 430px) {
+      .brand span { display: none; }
+      .toolbar-actions .control { max-width: 150px; }
+      .gallery-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body data-theme="light">
+  <div class="workspace">
+    <header class="toolbar" data-od-id="design-toolbar">
+      <div class="brand">
+        <div class="brand-mark">明</div>
+        <div><strong>明账 · 全页面交互设计稿</strong><span>清醒账页 / 56 views / deterministic states · <a href="../plans/2026-08-12-02-图片与支付通知全类型识别修复方案.md">识别修复方案</a> · <a href="../plans/2026-08-17-01-异步识别与账户预算编辑优化实施计划.md">异步识别与编辑实施计划</a></span></div>
+      </div>
+      <div class="toolbar-actions">
+        <select id="modeSelect" class="control" aria-label="查看模式">
+          <option value="prototype">可点击原型</option>
+          <option value="gallery">全部页面画廊</option>
+        </select>
+        <select id="groupSelect" class="control" aria-label="页面组"></select>
+        <button id="themeButton" class="icon-button" type="button" aria-label="切换明暗检查模式">明暗检查</button>
+        <button id="resetButton" class="icon-button" type="button" aria-label="重置原型">重置</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" data-od-id="page-directory">
+        <p class="panel-title">页面目录</p>
+        <div id="pageGroups" class="page-groups"></div>
+      </aside>
+
+      <main class="canvas" data-od-id="prototype-canvas">
+        <section id="prototypeView" class="prototype-view" data-od-id="phone-prototype">
+          <div class="device" aria-label="明账小程序手机原型">
+            <div class="device-header"><span class="device-time">9:41</span><span class="capsule" aria-hidden="true"></span></div>
+            <div id="screen" class="screen" aria-live="polite"></div>
+            <nav id="bottomNav" class="bottom-nav" aria-label="主要导航"></nav>
+            <div id="stateLayer" class="state-layer" hidden></div>
+          </div>
+        </section>
+
+        <section id="galleryView" class="gallery-view" data-od-id="all-screen-gallery" hidden>
+          <div class="gallery-head">
+            <div><h1>56 个主视图</h1></div>
+            <p>每个画板都是可实现的产品状态。点击任意画板返回原型模式，并从该页面继续交互。</p>
+          </div>
+          <div id="galleryGrid" class="gallery-grid"></div>
+          <section class="gallery-states" data-od-id="state-gallery">
+            <h2>状态画廊</h2>
+            <div id="stateGallery" class="state-gallery-grid"></div>
+          </section>
+        </section>
+      </main>
+
+      <aside class="inspector" data-od-id="interaction-inspector">
+        <section>
+          <p class="panel-title">当前页面</p>
+          <h2 id="inspectorTitle"></h2>
+          <p id="inspectorPurpose"></p>
+        </section>
+        <section>
+          <h2>交互逻辑</h2>
+          <ul id="interactionList"></ul>
+        </section>
+        <section>
+          <h2>状态模拟</h2>
+          <div id="stateButtons" class="state-grid"></div>
+        </section>
+        <section>
+          <h2>约束</h2>
+          <ul>
+            <li>所有金额为整数分格式化后的展示值。</li>
+            <li>模型、支付、登录与导入均为 Mock 状态机。</li>
+            <li>错误必须提供重试、返回或手填路径。</li>
+            <li>个人账本与家庭账本数据边界明确。</li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const iconPaths = {
+      home: '<path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/>',
+      list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+      chart: '<path d="M4 19V9M10 19V5M16 19v-7M22 19V3"/>',
+      wallet: '<path d="M3 7h18v12H3z"/><path d="M3 10h18M7 7V5h10v2"/>',
+      back: '<path d="m15 18-6-6 6-6"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      image: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 15 3-3 2 2 3-4 3 5"/><circle cx="8" cy="8" r="1"/>',
+      receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+      card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
+      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+      target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M21 12h-2M12 21v-2M3 12h2"/>',
+      settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21h-4v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H3v-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V3h4v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.1v4H21a1.7 1.7 0 0 0-1.6 1z"/>',
+      check: '<path d="m5 12 4 4L19 6"/>',
+      alert: '<path d="M10.3 3.7 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+      edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
+      shield: '<path d="M12 3 4 6v5c0 5 3.4 8.4 8 10 4.6-1.6 8-5 8-10V6z"/><path d="m9 12 2 2 4-4"/>'
+    };
+    const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${iconPaths[name] || iconPaths.list}</svg>`;
+
+    const groups = ['登录与引导', '今天', '采集识别', '每一笔', '周刊', '家底', '家庭与Pro'];
+    const screens = [
+      {id:'login',group:groups[0],title:'欢迎使用明账',eyebrow:'登录 01',hero:'钱终于看得懂',label:'清醒地开始',copy:'微信登录前先明确说明数据用途与隐私边界。',items:[['隐私政策','查看收集范围','shield'],['微信登录','仅用于建立本地 Mock 会话','users']],primary:'同意并登录',next:'goal',purpose:'建立信任后再创建会话。',interactions:['勾选协议后主按钮可用','拒绝时保留退出路径','Mock 登录不调用 wx.login']},
+      {id:'goal',group:groups[0],title:'你最想先解决什么',eyebrow:'引导 02',hero:'控制某类支出',label:'主要目标',copy:'目标决定首页任务排序，不限制之后使用其他能力。',items:[['控制支出','看清哪类消费最值得调整','target'],['安排还款','掌握每张卡的待还金额','card'],['每月存钱','得到月末结余区间','chart']],primary:'继续',secondary:'稍后设置',next:'baseline',purpose:'用用户目标确定产品优先级。',interactions:['单选后继续','允许跳过','返回不丢选择']},
+      {id:'baseline',group:groups[0],title:'建立本月基线',eyebrow:'引导 03',hero:'¥8,500',label:'预计月收入',copy:'固定支出、还款和安全缓冲都可以稍后补充。',items:[['固定支出','房租、水电、订阅','receipt'],['最低还款','本月计划 ¥2,480','card'],['安全缓冲','预留 ¥1,000','shield']],primary:'保存基线',secondary:'跳过',next:'book-setup',purpose:'为可安排金额提供数据来源。',interactions:['金额使用整数分','空字段显示未完成','跳过后首页展示区间']},
+      {id:'book-setup',group:groups[0],title:'选择账本空间',eyebrow:'引导 04',hero:'个人账本已创建',label:'默认私密',copy:'家庭账本与个人账本完全分离，家庭成员看不到个人流水。',items:[['我的账本','仅自己可见','wallet'],['创建家庭账本','共同预算和还款','users'],['加入家庭账本','通过邀请加入','plus']],primary:'创建家庭账本',secondary:'以后再说',next:'account-setup',purpose:'建立个人与家庭的数据边界。',interactions:['个人账本自动创建','家庭创建可跳过','邀请失败有返回路径']},
+      {id:'account-setup',group:groups[0],title:'先放入常用账户',eyebrow:'引导 05',hero:'3 类账户',label:'建议添加',copy:'微信、支付宝和信用卡足够开始，不要求一次录完全部资产。',items:[['微信钱包','余额可稍后校准','wallet'],['支付宝','用于账单导入映射','wallet'],['招商银行信用卡','账单日 18 日','card']],primary:'添加账户',secondary:'导入账单',next:'onboarding-reminder',purpose:'让第一笔交易有明确支付账户。',interactions:['账户类型选择优先于输入','支持稍后校准余额','导入仅进入 Mock 流程']},
+      {id:'onboarding-reminder',group:groups[0],title:'设置必要提醒',eyebrow:'引导 06',hero:'每周日 20:00',label:'周报提醒',copy:'还款提醒和周报提醒分别授权，拒绝不会阻断记账。',items:[['周报提醒','每周一次','clock'],['还款提醒','到期前 3 天','card'],['Pro 到期提醒','到期前 3 天','alert']],primary:'完成设置',secondary:'暂不提醒',next:'today-home',purpose:'在明确价值后请求提醒权限。',interactions:['逐项说明用途','拒绝后可在设置恢复','完成进入今天首页']},
+
+      {id:'today-home',group:groups[1],title:'今天',eyebrow:'个人账本',hero:'¥642 可安排',label:'到周日，你还有',copy:'已留出本周还款、房租和订阅 <strong>¥1,860</strong>。',items:[['2 笔消费待确认','识别结果已经准备好','receipt','去处理'],['招商银行信用卡','3 天后还款','card','¥2,480']],annotation:'少点 2 次外卖，预计省 ¥70',primary:'记一笔',next:'capture-source',purpose:'首屏只回答还能花多少、要处理什么、下一步做什么。',interactions:['点击金额查看计算依据','点击任务进入对应流程','主按钮打开采集来源']},
+      {id:'today-empty',group:groups[1],title:'今天',eyebrow:'第一次使用',hero:'先记第一笔',label:'还没有可计算数据',copy:'一笔真实消费比一整套复杂设置更容易开始。',items:[['上传支付截图','从相册选择最近一笔','image'],['手动记账','只填金额也可以','edit']],primary:'记第一笔',secondary:'补齐财务基线',next:'capture-source',purpose:'空状态提供温和且明确的开始动作。',interactions:['不显示虚假金额','两个入口都可完成首次价值','补基线返回首页']},
+      {id:'today-range',group:groups[1],title:'今天',eyebrow:'数据覆盖 62%',hero:'¥540–680',label:'本周可安排暂估',copy:'还有 3 笔待确认，确认后区间会收窄。',items:[['补充本月收入','影响月末结余','edit'],['确认 3 笔交易','合计约 ¥126','receipt']],primary:'补齐数据',secondary:'仍然记一笔',next:'safe-detail',purpose:'数据不足时显示区间与原因。',interactions:['区间替代伪精确单值','覆盖度可展开','待确认金额进入上界/下界']},
+      {id:'safe-detail',group:groups[1],title:'可安排金额',eyebrow:'计算依据',hero:'¥642',label:'本周剩余',copy:'每一项都能追溯到预算、固定支出或已确认交易。',items:[['本月可变预算','剩余 ¥2,160','chart'],['本周已消费','已确认 ¥438','receipt'],['待确认预留','暂计 ¥120','clock'],['安全缓冲','保留 ¥1,000','shield']],primary:'返回今天',next:'today-home',purpose:'解释数字来源，避免黑箱结论。',interactions:['点击分项进入来源明细','数据过期显示更新时间','返回保持首页滚动位置']},
+      {id:'today-tasks',group:groups[1],title:'今天要处理',eyebrow:'3 项',hero:'先处理最影响结论的事',label:'任务排序',copy:'待确认交易优先于提醒，逾期优先于普通待办。',items:[['确认消费','2 笔 · 影响预算','receipt'],['信用卡还款','3 天后 · ¥2,480','card'],['周期账确认','视频会员 · ¥25','clock']],primary:'处理第一项',secondary:'全部稍后',next:'recognition-list',purpose:'把跨模块待办汇成短列表。',interactions:['按风险和金额排序','稍后不隐藏逾期事项','完成后自动移除']},
+      {id:'book-switcher',group:groups[1],title:'切换账本',eyebrow:'当前空间',hero:'我的账本',label:'私密',copy:'家庭账本的预算、成员和配额独立显示。',items:[['我的账本','个人 · Free','wallet','当前'],['我们家','家庭 · 3 人','users','切换'],['旅行计划','Pro · 已归档','target','查看']],primary:'新建账本',secondary:'管理账本',next:'book-manage',purpose:'让所有页面保持明确的数据空间。',interactions:['切换后刷新当前页面','归档账本只读','Mock 持久化当前选择']},
+
+      {id:'capture-source',group:groups[2],title:'记一笔',eyebrow:'连续采集',hero:'少输入，多确认',label:'五种方式',copy:'相册一次最多选择 9 张并逐张排队，图片、拍照和粘贴内容提交成功后立即允许继续记录。只读取用户主动选择的内容。',items:[['相册截图','最多 9 张 · 同时上传 2 张','image'],['拍小票','每次拍摄创建独立任务','receipt'],['粘贴文本','提交后清空并可继续','edit'],['聊天文件','选择微信/支付宝账单文件','list'],['手动填写','金额优先的快速表单','plus']],primary:'选择相册截图',secondary:'手动填写',next:'capture-progress',purpose:'采集器不被单个识别任务阻塞。',interactions:['先解释用途再请求系统权限','每份内容创建独立服务端任务','拒绝或取消都保留手填路径']},
+      {id:'capture-progress',group:groups[2],title:'识别任务收件箱',eyebrow:'后台排队',hero:'2 笔处理中',label:'仍可继续记录',copy:'页面可见时每 5 秒刷新处理中任务，离开页面立即停止轮询。',items:[['待确认','2 笔 · 逐项核对','check'],['处理中','2 笔 · 后台识别','clock'],['最近结果','失败可重试 · 完成可追溯','list']],primary:'继续记录',secondary:'查看待确认',next:'recognition-list',purpose:'统一承载所有识别任务而不阻塞采集。',interactions:['按状态分组','旧 active job 平滑迁移','失败保留重试和手填']},
+      {id:'recognition-list',group:groups[2],title:'待确认收件箱',eyebrow:'2 笔待处理',hero:'¥126.40',label:'识别结果已准备好',copy:'完成后再逐项确认；低置信、重复疑似和缺少账户只提示，不静默删除。',items:[['盒马','买菜 · ¥83.60','receipt','待核对'],['幸运咖','咖啡 · ¥42.80','receipt','疑似重复'],['相册截图','后台处理中','clock','继续记录']],primary:'确认第一笔',secondary:'继续记录',next:'recognition-confirm',purpose:'把待确认、处理中和最近结果汇成可扫描队列。',interactions:['按更新时间排序','确认一项后自动打开下一项','总确认不创建建议分类']},
+      {id:'recognition-confirm',group:groups[2],title:'确认这笔消费',eyebrow:'只核对关键字段',hero:'¥83.60',label:'今天 12:40',copy:'在 <strong>盒马</strong>，模型匹配到招商银行信用卡，并建议归为 <strong>生鲜买菜</strong>。',items:[['支付账户','招商银行 4321 · 已预填','card'],['现有分类','暂无合适分类','chart'],['建议新建','生鲜买菜 · 采纳并选中','plus']],annotation:'建议分类只有点击“采纳并选中”才会创建；确认入账不会隐式创建。',primary:'确认入账',secondary:'展开详情',next:'recognition-advanced',purpose:'自动匹配已有账户和分类，同时保留明确的人为确认。',interactions:['点击建议后创建分类并回填草稿','模型未知引用安全降级为空','确认前不影响余额']},
+      {id:'recognition-advanced',group:groups[2],title:'完整交易信息',eyebrow:'高级字段',hero:'¥83.60',label:'支出',copy:'普通用户无需展开，复杂交易仍有完整表达能力。',items:[['账本','我的账本','wallet'],['交易类型','支出','receipt'],['标签','日常 · 可报销','list'],['保留凭证','关闭 · 24 小时后删除','shield']],primary:'保存并入账',secondary:'返回人话确认',next:'capture-success',purpose:'高级字段不干扰主确认流程。',interactions:['保留凭证默认关闭','账本切换重新校验账户','保存沿用同一草稿版本']},
+      {id:'manual-entry',group:groups[2],title:'手动记账',eyebrow:'快速输入',hero:'¥0.00',label:'先输入金额',copy:'选择比输入更轻，金额完成后再显示必要字段。',items:[['类型','支出 / 收入 / 转账 / 退款 / 还款','list'],['分类','最近使用优先','chart'],['账户','微信钱包','wallet'],['时间','现在','clock']],primary:'保存',secondary:'保存并再记一笔',next:'capture-success',purpose:'无识别能力时仍能快速完成核心任务。',interactions:['数字键盘优先','类型改变字段集合','校验错误原位显示']},
+      {id:'capture-issue',group:groups[2],title:'需要你决定',eyebrow:'冲突恢复',hero:'疑似重复',label:'同金额 · 5 分钟内',copy:'系统不会替你删除，先展示两笔来源再选择。',items:[['已有交易','幸运咖 · ¥42.80 · 12:18','receipt'],['本次候选','幸运咖 · ¥42.80 · 12:20','image']],primary:'仍然入账',secondary:'跳过本次',next:'capture-success',purpose:'让重复和失败都能由用户控制。',interactions:['默认不选中破坏性选项','查看两笔来源','选择后记录决定']},
+      {id:'capture-success',group:groups[2],title:'已经记下',eyebrow:'入账成功',hero:'¥83.60',label:'买菜',copy:'本周可安排金额已更新，仍可在短时间内撤销。',items:[['本周可安排','¥642 → ¥558.40','chart'],['识别配额','本月剩余 17 次','image']],primary:'回到今天',secondary:'撤销',next:'today-home',purpose:'明确结果和对关键数字的影响。',interactions:['轻量成功反馈后可返回','撤销恢复原草稿','继续记账复用来源选择']},
+
+      {id:'transactions-pending',group:groups[3],title:'每一笔',eyebrow:'待确认',hero:'3 笔',label:'影响预算约 ¥246',copy:'先解决低置信、重复和导入错误。',items:[['盒马','买菜 · ¥83.60','receipt','核对商户'],['幸运咖','咖啡 · ¥42.80','receipt','疑似重复'],['微信账单导入','1 行缺少账户','list','修复']],primary:'批量确认可确认项',secondary:'逐笔检查',next:'recognition-confirm',purpose:'集中所有尚未进入正式账本的交易。',interactions:['批量操作排除冲突项','选择状态保持','确认后自动更新数量']},
+      {id:'transactions-all',group:groups[3],title:'每一笔',eyebrow:'全部流水',hero:'¥438.20',label:'本周支出',copy:'按日分组，金额、商户和分类一眼可扫。',items:[['盒马','今天 12:40 · 买菜','receipt','-¥83.60'],['幸运咖','今天 09:12 · 咖啡','receipt','-¥18.00'],['工资','周一 · 收入','wallet','+¥8,500']],primary:'记一笔',secondary:'筛选',next:'transaction-filter',purpose:'主流水不使用桌面表格。',interactions:['点击进入详情','下拉刷新保持滚动','长按进入批量选择']},
+      {id:'transactions-recurring',group:groups[3],title:'周期账',eyebrow:'每一笔',hero:'4 项',label:'未来 30 天',copy:'周期账先生成待确认项，不静默当作已支付。',items:[['房租','每月 1 日 · ¥2,800','clock'],['视频会员','每月 18 日 · ¥25','clock'],['工资','每月 10 日 · ¥8,500','wallet']],primary:'新建周期账',secondary:'查看时间线',next:'transaction-detail',purpose:'管理可预测的固定现金流。',interactions:['到期生成待确认任务','暂停不删除历史','修改只影响未来周期']},
+      {id:'transaction-filter',group:groups[3],title:'筛选与搜索',eyebrow:'全部流水',hero:'12 条结果',label:'本月',copy:'筛选条件可组合，并始终显示清除入口。',items:[['账本','我的账本','wallet'],['分类','餐饮与买菜','chart'],['账户','微信 + 信用卡','card'],['金额','¥20–200','search']],primary:'查看结果',secondary:'清除筛选',next:'transactions-all',purpose:'在手机上用选择器替代复杂筛选栏。',interactions:['筛选条件显示为可移除项','搜索历史仅本地保存','结果为空提供放宽条件']},
+      {id:'transaction-calendar',group:groups[3],title:'收支日历',eyebrow:'2026 年 7 月',hero:'¥1,946',label:'本月支出',copy:'日期颜色不单独表达状态，金额和文字同步出现。',items:[['7 月 11 日','3 笔 · 支出 ¥144.40','clock'],['7 月 10 日','1 笔 · 收入 ¥8,500','clock'],['7 月 9 日','2 笔 · 支出 ¥86','clock']],primary:'查看今天',secondary:'切换到列表',next:'transactions-all',purpose:'支持补账和按日期回顾。',interactions:['选日期展开当日流水','月份切换保持筛选','空日期不显示装饰点']},
+      {id:'transaction-detail',group:groups[3],title:'交易详情与编辑',eyebrow:'已确认 · 版本 4',hero:'-¥83.60',label:'盒马',copy:'来源、预算影响、可编辑字段和修改记录都能追溯。保存失败保留本地输入。',items:[['时间','7 月 11 日 12:40','clock'],['账户','招商银行 4321','card'],['分类','买菜 · 可原位编辑','chart'],['来源','截图识别 · Mock','image']],primary:'保存修改',secondary:'移到回收站',next:'transactions-all',purpose:'在同页完成审计、编辑和可恢复删除。',interactions:['离开前提示未保存','版本冲突时展示两个版本','成功返回详情并播报']},
+      {id:'transaction-recycle',group:groups[3],title:'回收站',eyebrow:'保留 30 天',hero:'2 笔',label:'可恢复交易',copy:'家庭账本删除记录同时显示操作成员。',items:[['打车','昨天 · ¥36 · 小李删除','receipt'],['会员退款','7 月 8 日 · ¥25 · 我删除','receipt']],primary:'恢复所选',secondary:'清空回收站',next:'transactions-all',purpose:'避免误删造成账目不可逆。',interactions:['清空需要二次确认','恢复检查账户是否存在','家庭操作写入审计']},
+      {id:'import-source',group:groups[3],title:'导入账单',eyebrow:'选择来源',hero:'微信 / 支付宝',label:'首发格式',copy:'从微信聊天选择导出的账单文件，Mock 只读取场景文件名。',items:[['微信支付账单','CSV / ZIP 场景','list'],['支付宝账单','CSV / XLSX 场景','list'],['导入说明','按官方导出流程准备','receipt']],primary:'选择聊天文件',secondary:'查看导出步骤',next:'import-preview',purpose:'明确文件来源与模拟边界。',interactions:['文件选择不上传网络','不支持格式给出说明','取消回到流水']},
+      {id:'import-preview',group:groups[3],title:'导入预览与修复',eyebrow:'128 行',hero:'¥4,286.40',label:'预计新增支出',copy:'先选择账本和账户，再原位修复错误或导入可用项。',items:[['可直接导入','122 行','check'],['疑似重复','4 行 · 默认跳过','alert'],['需要修复','2 行 · 账户或分类缺失','edit']],primary:'保存修复并导入',secondary:'只导入可用项',next:'import-result',purpose:'部分错误不让整个导入失败。',interactions:['错误字段原位修复','忽略需要明确确认','确认前不修改正式流水']},
+      {id:'import-result',group:groups[3],title:'导入完成',eyebrow:'结果',hero:'122 笔',label:'已经加入账本',copy:'重复和忽略项仍可查看，不用重新选择文件。',items:[['新增','122 笔','check'],['跳过重复','4 笔','alert'],['忽略错误','2 笔','edit']],primary:'查看导入流水',secondary:'再次导入',next:'transactions-all',purpose:'清楚说明批量操作结果。',interactions:['点击结果筛选对应流水','错误清单可再次打开','播报完成数量']},
+
+      {id:'weekly-current',group:groups[4],title:'本周周刊',eyebrow:'7 月 6–12 日',hero:'外卖多了 4 次',label:'真正影响现金流的变化',copy:'不是“乱花钱”，只是一个频率变化值得看见。',items:[['本周支出','¥1,946 · 比上周 +12%','chart'],['数据完整度','82% · 3 笔待确认','check'],['最大变化','外卖 +¥94','receipt']],annotation:'下周二、周四不点外卖，预计省 ¥80。',primary:'加入下周计划',secondary:'调整行动',next:'weekly-action',purpose:'先给结论和一条行动，再给图表。',interactions:['接受后生成提醒','跳过不降低评分','结论可下钻到证据']},
+      {id:'weekly-insufficient',group:groups[4],title:'本周周刊',eyebrow:'数据覆盖 42%',hero:'还不能下结论',label:'本周数据不足',copy:'先确认 3 笔交易或补记两天，再生成可靠建议。',items:[['待确认交易','3 笔 · 约 ¥246','receipt'],['缺少记录','周三、周四没有数据','clock']],primary:'补齐数据',secondary:'查看已有统计',next:'transactions-pending',purpose:'证据不足时拒绝伪洞察。',interactions:['不生成节流建议','说明最低证据要求','补齐后刷新周刊']},
+      {id:'weekly-action',group:groups[4],title:'调整下周行动',eyebrow:'一周一件事',hero:'预计省 ¥80',label:'当前方案',copy:'行动必须具体、可修改、可跳过，不使用羞辱语言。',items:[['行为','周二、周四不点外卖','edit'],['提醒','当天 11:00','clock'],['预算影响','餐饮预算减少 ¥80','chart']],primary:'保存行动',secondary:'这周不设置',next:'weekly-history',purpose:'把洞察变成可以执行的计划。',interactions:['预计节省随频次更新','跳过仍保留周刊','保存后同步预算提醒']},
+      {id:'weekly-history',group:groups[4],title:'历史周刊',eyebrow:'近 4 周',hero:'已执行 3 次行动',label:'回顾',copy:'不展示连续打卡，只看行动是否产生实际变化。',items:[['7 月 6–12 日','外卖频率 · 进行中','target'],['6 月 29–7 月 5 日','咖啡减少 2 次 · 已完成','check'],['6 月 22–28 日','补齐还款基线 · 已完成','check']],primary:'查看本周',secondary:'比较四周',next:'weekly-current',purpose:'长期回顾聚焦财务变化而非游戏化。',interactions:['按周打开报告快照','报告不随后续分类修改','Free 只保留近 4 周']},
+      {id:'budget-overview',group:groups[4],title:'本月预算与调整',eyebrow:'7 月',hero:'¥2,160',label:'可变预算剩余',copy:'点击预算进入金额编辑；分类和月份保持只读，保存后重新加载服务端结果。',items:[['餐饮与买菜','剩余 ¥620 / ¥1,200 · 编辑金额','chart'],['交通','剩余 ¥310 / ¥500 · 编辑金额','chart'],['娱乐','剩余 ¥180 / ¥300 · 编辑金额','chart']],primary:'保存预算金额',secondary:'取消修改',next:'reports-hub',purpose:'用稳定预算身份完成安全的金额调整。',interactions:['分类和月份不可修改','金额使用整数分校验','保存失败保留输入']},
+      {id:'goals-list',group:groups[4],title:'储蓄目标与详情',eyebrow:'存钱与还债',hero:'2 个进行中',label:'当前目标',copy:'点击目标可编辑名称、目标金额、已存金额和目标日期；更新不会自动移动真实资金。',items:[['应急金','¥3,200 / ¥10,000 · 编辑','target'],['还清招商信用卡','¥2,480 / ¥8,000 · 编辑','card'],['已存金额','允许明确更新为 ¥0','wallet']],primary:'新建储蓄目标',secondary:'编辑所选目标',next:'reports-hub',purpose:'同页承载储蓄目标新增、编辑和进度查看。',interactions:['按公开 ID 精确更新','已存金额允许归零','保存后重新加载服务端结果']},
+      {id:'reports-hub',group:groups[4],title:'报表',eyebrow:'看清现金流',hero:'预计存下 ¥1,420',label:'本月结余区间',copy:'图表后面始终有文字摘要和数据覆盖说明。',items:[['月度现金流','收入、固定、可变与还款','chart'],['分类变化','找到增长最快的支出','chart'],['年度趋势','收入、支出和净资产','chart']],primary:'查看月度现金流',secondary:'导出报表',next:'cashflow-report',purpose:'先回答用户问题，再提供分析工具。',interactions:['Pro 报表触发付费墙','图表同步文字表格','导出只模拟订单状态']},
+      {id:'cashflow-report',group:groups[4],title:'月度现金流',eyebrow:'7 月预计',hero:'¥1,420',label:'预计可存',copy:'数据覆盖 82%，结果区间 ¥1,180–1,620。',items:[['预计收入','¥8,500','wallet'],['固定支出','-¥3,160','receipt'],['信用卡还款','-¥2,480','card'],['可变支出预测','-¥1,440','chart']],primary:'查看变化原因',secondary:'调整基线',next:'category-report',purpose:'用可解释分项回答月末能存多少。',interactions:['覆盖不足显示区间','点击分项查看来源','不在客户端重新计算']},
+      {id:'category-report',group:groups[4],title:'餐饮与买菜',eyebrow:'分类详情',hero:'¥682',label:'本月支出',copy:'外卖增加 ¥94，买菜减少 ¥28，净增加 ¥66。',items:[['外卖','8 笔 · ¥286','receipt'],['买菜','6 笔 · ¥312','receipt'],['咖啡','5 笔 · ¥84','receipt']],primary:'查看相关交易',secondary:'调整分类预算',next:'transactions-all',purpose:'结论、证据和流水保持可追溯。',interactions:['点击子类筛选流水','比较期可切换','无数据不画空图']},
+      {id:'annual-report',group:groups[4],title:'年度趋势',eyebrow:'2026',hero:'¥18,640',label:'累计结余',copy:'只展示有数据月份，并说明缺失月份。',items:[['收入','¥68,000','wallet'],['支出','¥43,720','receipt'],['还款','¥5,640','card'],['净资产变化','+¥16,200','chart']],primary:'查看月份',secondary:'导出摘要',next:'reports-hub',purpose:'长期回顾不依赖复杂投资功能。',interactions:['月份缺失明确标注','图表有表格替代','导出为 Mock 状态']},
+
+      {id:'assets-overview',group:groups[5],title:'家底与账户',eyebrow:'我的账本 · 6 个账户',hero:'¥26,840',label:'净家底',copy:'资产 ¥37,320，负债 ¥10,480；账户按可用资金、储蓄和负债分组。',items:[['微信钱包','¥1,260','wallet'],['招商银行储蓄卡','¥11,580','wallet'],['招商银行信用卡','-¥2,480','card'],['消费贷款','-¥8,000','card']],primary:'添加账户',secondary:'未来 30 天',next:'account-detail',purpose:'净资产和账户列表同页呈现，避免卡片墙。',interactions:['点击账户进入详情','过期余额显示更新时间','校准写入 Mock 记录']},
+      {id:'account-detail',group:groups[5],title:'招商银行储蓄卡',eyebrow:'账户详情与编辑',hero:'¥11,580',label:'当前余额',copy:'可编辑名称、机构、尾号、识别别名、当前余额和净资产规则；有依赖时账户类型只读。',items:[['支付识别','尾号 4321 · 别名 2 个','card'],['当前余额','校准为 ¥11,580','wallet'],['账户类型','储蓄卡 · 已有流水不可改','shield']],primary:'保存账户',secondary:'查看流水',next:'transactions-all',purpose:'安全编辑账户资料并保持历史流水不变。',interactions:['余额校准反算期初余额','类型是否可改由服务端返回','别名不允许保存疑似完整卡号']},
+      {id:'cards-list',group:groups[5],title:'信用卡',eyebrow:'2 张卡',hero:'¥4,860',label:'合计待还',copy:'临期和逾期才使用警告色，普通欠款保持中性。',items:[['招商银行','3 天后 · ¥2,480','card','临期'],['建设银行','18 天后 · ¥2,380','card','正常']],primary:'添加信用卡',secondary:'查看还款时间线',next:'card-detail',purpose:'同时看金额、日期和状态。',interactions:['按风险排序','点击进入账单','提醒设置独立']},
+      {id:'card-detail',group:groups[5],title:'招商银行信用卡',eyebrow:'尾号 4321',hero:'¥2,480',label:'本期待还',copy:'还款日 7 月 14 日，未出账 ¥860，可用额度 ¥8,660。',items:[['本期账单','6 月 19–7 月 18','receipt'],['未出账消费','7 笔 · ¥860','receipt'],['还款提醒','提前 3 天','clock']],primary:'记录还款',secondary:'查看账单',next:'statement-detail',purpose:'卡片详情围绕本期还款任务。',interactions:['记录还款进入部分还款','账单与未出账分开','日期设置可编辑']},
+      {id:'statement-detail',group:groups[5],title:'本期账单',eyebrow:'7 月 14 日到期',hero:'¥2,480',label:'剩余待还',copy:'已还 ¥1,000，最低还款 ¥248。',items:[['账单消费','18 笔 · ¥3,480','receipt'],['已记录还款','7 月 8 日 · ¥1,000','wallet'],['剩余待还','¥2,480','card']],primary:'记录部分还款',secondary:'标记全部还清',next:'repayment-flow',purpose:'清楚区分账单、已还和剩余。',interactions:['部分还款保留余额','标记还清二次确认','还款生成交易草稿']},
+      {id:'repayment-flow',group:groups[5],title:'记录还款',eyebrow:'招商银行',hero:'¥1,000',label:'本次还款',copy:'从招商银行储蓄卡转入，保存后剩余待还 ¥1,480。',items:[['还款账户','招商银行储蓄卡','wallet'],['还款日期','今天','clock'],['关联账单','7 月账单','receipt']],primary:'确认还款',secondary:'修改金额',next:'statement-detail',purpose:'还款作为特殊转账处理。',interactions:['金额不能超过剩余待还','部分还款立即更新任务','撤销恢复账单状态']},
+      {id:'liability-timeline',group:groups[5],title:'未来 30 天',eyebrow:'资金时间线',hero:'¥6,860',label:'预计固定流出',copy:'还款、房租和订阅按日期排序，不假设已经支付。',items:[['7 月 14 日','招商卡还款 · ¥2,480','card'],['7 月 18 日','视频会员 · ¥25','clock'],['8 月 1 日','房租 · ¥2,800','receipt'],['8 月 5 日','贷款 · ¥1,555','card']],primary:'查看资金缺口',secondary:'管理周期账',next:'budget-overview',purpose:'把即将发生的义务放在时间维度。',interactions:['逾期置顶并带文字','待确认周期账不扣余额','点击跳到来源']},
+
+      {id:'book-manage',group:groups[6],title:'账本管理',eyebrow:'3 个账本',hero:'我的账本',label:'当前',copy:'个人、家庭和专项账本的数据相互独立。',items:[['我的账本','个人 · 私密','wallet'],['我们家','家庭 · 3 人','users'],['旅行计划','已归档 · 只读','target']],primary:'新建账本',secondary:'切换账本',next:'family-members',purpose:'管理账本生命周期和数据边界。',interactions:['归档后只读','删除家庭账本仅 owner 可用','切换持久化到 Mock Storage']},
+      {id:'family-members',group:groups[6],title:'家庭成员',eyebrow:'我们家',hero:'3 / 3',label:'Free 成员上限',copy:'owner 管理成员和付费，member 可以记账和编辑。',items:[['我','Owner · 已加入 48 天','users'],['小李','Member · 今天活跃','users'],['妈妈','Member · 昨天活跃','users']],primary:'邀请成员',secondary:'成员权限说明',next:'family-invite',purpose:'简单角色避免复杂 RBAC。',interactions:['owner 不能直接离开','移除成员保留历史署名','到上限触发 Pro 说明']},
+      {id:'family-invite',group:groups[6],title:'邀请加入我们家',eyebrow:'家庭账本',hero:'24 小时有效',label:'邀请链接',copy:'分享卡只包含账本名称和邀请人，不展示财务数据。',items:[['分享给微信好友','使用小程序分享卡','users'],['复制邀请口令','开发版 Mock 口令','edit'],['邀请状态','尚未使用','clock']],primary:'分享邀请',secondary:'取消邀请',next:'invite-result',purpose:'安全邀请且不泄露账本内容。',interactions:['邀请一次使用','取消后立即失效','过期状态可重新生成']},
+      {id:'invite-result',group:groups[6],title:'加入家庭账本',eyebrow:'邀请状态',hero:'我们家',label:'小李邀请你加入',copy:'加入后能看到家庭账本全部内容，但看不到成员个人账本。',items:[['成员权限','查看、记账、编辑','users'],['隐私边界','个人账本保持私密','shield']],primary:'确认加入',secondary:'拒绝',next:'today-home',purpose:'加入前明确共享范围。',interactions:['过期时提供重新邀请','达到上限展示 Pro','拒绝不创建成员记录']},
+      {id:'pro-plans',group:groups[6],title:'明账 Pro',eyebrow:'自动化与高级分析',hero:'¥68 / 365 天',label:'不自动续费',copy:'核心手填、预算、卡务和基础周报保持免费。',items:[['图片识别','Free 20 / Pro 200 次每月','image'],['账单导入','Free 1 / Pro 10 次每月','list'],['高级报表','完整历史与导出','chart'],['家庭成员','3 人 / 8 人','users']],primary:'选择年卡',secondary:'¥9 / 30 天',next:'payment-state',purpose:'只为节省时间和高级分析收费。',interactions:['触发式付费墙保留返回','商品固定期限','购买只进入 Mock 支付']},
+      {id:'payment-state',group:groups[6],title:'确认购买',eyebrow:'Mock 支付',hero:'¥68',label:'明账 Pro · 365 天',copy:'开发版模拟成功、失败和未知结果，不调用 wx.requestPayment。',items:[['支付方式','微信支付 · Mock','wallet'],['生效时间','支付确认后','clock'],['自动续费','关闭','shield']],primary:'模拟支付成功',secondary:'模拟未知结果',next:'order-detail',purpose:'验证支付状态机而非真实支付。',interactions:['前端成功不直接开权益','未知结果轮询 Mock 订单','重复点击复用订单']},
+      {id:'order-detail',group:groups[6],title:'订单与会员',eyebrow:'Pro 已生效',hero:'2027-07-11',label:'到期时间',copy:'到期后保留查看、手填和已有家庭成员。',items:[['订单号','MOCK-20260711-01','receipt'],['识别用量','32 / 200','image'],['导入用量','2 / 10','list'],['退款申请','可提交人工审批状态','edit']],primary:'申请退款',secondary:'查看全部订单',next:'refund-state',purpose:'让权益、用量和订单可追踪。',interactions:['到期降级不扣押数据','续费从当前到期日延长','退款进入人工审批 Mock']},
+      {id:'refund-state',group:groups[6],title:'退款申请',eyebrow:'人工审批 Mock',hero:'已提交',label:'状态',copy:'申请会展示 submitted、approved、rejected、refunded 和 failed。',items:[['退款订单','MOCK-20260711-01','receipt'],['申请原因','重复购买','edit'],['预计处理','1–3 个工作日','clock']],primary:'模拟审批通过',secondary:'返回订单',next:'settings-home',purpose:'支付问题有可追踪入口。',interactions:['重复申请返回同一记录','批准后回收模拟权益','失败保留联系客服路径']},
+      {id:'settings-home',group:groups[6],title:'设置',eyebrow:'我的',hero:'明账',label:'清醒账页',copy:'提醒、分类、隐私、导出和调试场景集中管理。',items:[['提醒设置','周报、还款、会员到期','clock'],['分类与商户规则','自定义记账习惯','settings'],['凭证与隐私','默认 24 小时删除','shield'],['数据导出与注销','Mock 状态流程','receipt'],['开发场景','仅 develop / trial','settings']],primary:'打开场景控制器',secondary:'返回今天',next:'today-home',purpose:'设置页不承担主导航职责。',interactions:['开发场景 release 不可用','注销前检查家庭所有权','隐私设置立即持久化']}
+    ];
+
+    const states = [
+      {id:'normal',label:'正常',title:'正常状态',copy:'显示当前页面的完整内容。'},
+      {id:'loading',label:'加载',title:'正在加载',copy:'保持稳定骨架，不同时显示多个加载动画。'},
+      {id:'empty',label:'空',title:'这里还没有内容',copy:'说明为什么为空，并提供一个明确开始动作。'},
+      {id:'error',label:'错误',title:'这次没有完成',copy:'保留已有输入，可重试或返回上一有效状态。'},
+      {id:'partial',label:'部分',title:'还需要确认一部分',copy:'只标出缺失或冲突字段，其余结果保持可用。'},
+      {id:'offline',label:'离线',title:'当前网络不可用',copy:'Mock 模式不发网络请求，仍模拟离线恢复体验。'},
+      {id:'permission',label:'权限拒绝',title:'没有获得所需权限',copy:'说明设置入口，并提供不需要该权限的替代方案。'},
+      {id:'duplicate',label:'疑似重复',title:'这笔可能已经记过',copy:'展示两笔来源，由用户决定保留或跳过。'},
+      {id:'quota',label:'配额用尽',title:'本月图片识别已用完',copy:'手填和基础周报继续可用，Pro 入口不阻断返回。'},
+      {id:'payment',label:'支付未知',title:'正在确认支付结果',copy:'不重复创建权益，允许安全离开后继续查询。'},
+      {id:'invite',label:'邀请失效',title:'邀请已经过期',copy:'不进入账本，提供联系邀请人和重新生成路径。'},
+      {id:'conflict',label:'版本冲突',title:'这笔交易刚被别人修改',copy:'展示两个版本，不静默覆盖家庭成员的更改。'},
+      {id:'canceled',label:'已取消',title:'操作已经取消',copy:'没有产生正式交易，可返回来源选择重新开始。'},
+      {id:'success',label:'成功',title:'操作已经完成',copy:'说明结果与下一步，并保留短时间撤销入口。'}
+    ];
+
+    const tabTargets = [
+      {id:'today-home',label:'今天',icon:'home'},
+      {id:'transactions-all',label:'每一笔',icon:'list'},
+      {id:'weekly-current',label:'周刊',icon:'chart'},
+      {id:'assets-overview',label:'家底',icon:'wallet'}
+    ];
+    const screenById = Object.fromEntries(screens.map((screen) => [screen.id, screen]));
+    let currentId = 'today-home';
+    let currentState = 'normal';
+
+    const pageGroups = document.getElementById('pageGroups');
+    const groupSelect = document.getElementById('groupSelect');
+    const modeSelect = document.getElementById('modeSelect');
+    const prototypeView = document.getElementById('prototypeView');
+    const galleryView = document.getElementById('galleryView');
+    const screenNode = document.getElementById('screen');
+    const bottomNav = document.getElementById('bottomNav');
+    const stateLayer = document.getElementById('stateLayer');
+    const inspectorTitle = document.getElementById('inspectorTitle');
+    const inspectorPurpose = document.getElementById('inspectorPurpose');
+    const interactionList = document.getElementById('interactionList');
+    const stateButtons = document.getElementById('stateButtons');
+    const galleryGrid = document.getElementById('galleryGrid');
+    const stateGallery = document.getElementById('stateGallery');
+
+    function navTabFor(screen) {
+      if (screen.group === groups[1] || screen.group === groups[0] || screen.group === groups[2] || screen.group === groups[6]) return 'today-home';
+      if (screen.group === groups[3]) return 'transactions-all';
+      if (screen.group === groups[4]) return 'weekly-current';
+      return 'assets-overview';
+    }
+
+    function renderRows(items = []) {
+      if (!items.length) return '';
+      return `<section class="screen-section" data-od-id="screen-list"><div class="section-header"><h2>详情</h2><span>${items.length} 项</span></div><div class="phone-list">${items.map((item) => `<article class="list-row"><div class="row-icon">${svg(item[2])}</div><div class="row-copy"><strong>${item[0]}</strong><small>${item[1]}</small></div>${item[3] ? `<span class="row-value">${item[3]}</span>` : ''}</article>`).join('')}</div></section>`;
+    }
+
+    function renderScreen(screen) {
+      const isRoot = tabTargets.some((tab) => tab.id === screen.id);
+      const actionIcon = isRoot ? 'settings' : 'back';
+      screenNode.innerHTML = `
+        <section class="screen-topbar" data-od-id="screen-topbar">
+          <div class="screen-title"><p>${screen.eyebrow}</p><h1>${screen.title}</h1></div>
+          <button class="screen-action" data-action="top" aria-label="${isRoot ? '打开设置' : '返回上一页'}">${svg(actionIcon)}</button>
+        </section>
+        <section class="hero" data-od-id="screen-hero">
+          <div class="hero-label">${screen.label}</div>
+          <div class="hero-value">${screen.hero}</div>
+          <p class="hero-copy">${screen.copy}</p>
+        </section>
+        ${renderRows(screen.items)}
+        ${screen.annotation ? `<section class="annotation" data-od-id="screen-annotation"><small>下一步</small><strong>${screen.annotation}</strong></section>` : ''}
+        <section class="button-row" data-od-id="screen-actions">
+          <button class="button primary" data-action="primary">${screen.primary || '继续'}</button>
+          ${screen.secondary ? `<button class="button" data-action="secondary">${screen.secondary}</button>` : ''}
+        </section>`;
+      screenNode.scrollTop = 0;
+      screenNode.querySelector('[data-action="top"]').addEventListener('click', () => navigate(isRoot ? 'settings-home' : 'today-home'));
+      screenNode.querySelector('[data-action="primary"]').addEventListener('click', () => navigate(screen.next || 'today-home'));
+      const secondary = screenNode.querySelector('[data-action="secondary"]');
+      if (secondary) secondary.addEventListener('click', () => navigate(screen.id === 'today-home' ? 'safe-detail' : 'today-home'));
+    }
+
+    function renderBottomNav(screen) {
+      const activeId = navTabFor(screen);
+      bottomNav.innerHTML = tabTargets.map((tab) => `<button class="nav-item ${tab.id === activeId ? 'active' : ''}" data-id="${tab.id}" aria-label="${tab.label}"><span class="nav-icon">${svg(tab.icon)}</span><span>${tab.label}</span></button>`).join('');
+      bottomNav.querySelectorAll('button').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.id)));
+    }
+
+    function renderInspector(screen) {
+      inspectorTitle.textContent = `${String(screens.indexOf(screen) + 1).padStart(2, '0')} · ${screen.title}`;
+      inspectorPurpose.textContent = screen.purpose;
+      interactionList.innerHTML = screen.interactions.map((item) => `<li>${item}</li>`).join('');
+    }
+
+    function renderState() {
+      stateButtons.querySelectorAll('button').forEach((button) => button.classList.toggle('active', button.dataset.state === currentState));
+      if (currentState === 'normal') {
+        stateLayer.hidden = true;
+        stateLayer.innerHTML = '';
+        return;
+      }
+      const state = states.find((item) => item.id === currentState);
+      const loading = currentState === 'loading' ? '<div class="skeleton" aria-label="加载中"><span></span><span></span><span></span></div>' : '';
+      stateLayer.hidden = false;
+      stateLayer.innerHTML = `<div class="state-dialog" role="dialog" aria-modal="true" aria-labelledby="stateTitle">${loading}<h2 id="stateTitle">${state.title}</h2><p>${state.copy}</p><button class="button" id="closeState">返回正常状态</button></div>`;
+      document.getElementById('closeState').addEventListener('click', () => setState('normal'));
+    }
+
+    function navigate(id) {
+      if (!screenById[id]) return;
+      currentId = id;
+      currentState = 'normal';
+      const screen = screenById[id];
+      renderScreen(screen);
+      renderBottomNav(screen);
+      renderInspector(screen);
+      renderState();
+      document.querySelectorAll('.page-link').forEach((link) => link.classList.toggle('active', link.dataset.id === id));
+      groupSelect.value = screen.group;
+    }
+
+    function setState(id) {
+      currentState = id;
+      renderState();
+    }
+
+    function renderDirectory() {
+      groupSelect.innerHTML = `<option value="all">全部页面组</option>${groups.map((group) => `<option value="${group}">${group}</option>`).join('')}`;
+      pageGroups.innerHTML = groups.map((group) => `<section class="page-group" data-od-id="directory-${group}"><h2>${group}</h2>${screens.filter((screen) => screen.group === group).map((screen) => `<button class="page-link" data-id="${screen.id}"><span>${screen.title}</span><small>${String(screens.indexOf(screen) + 1).padStart(2, '0')}</small></button>`).join('')}</section>`).join('');
+      pageGroups.querySelectorAll('.page-link').forEach((button) => button.addEventListener('click', () => {
+        modeSelect.value = 'prototype';
+        switchMode('prototype');
+        navigate(button.dataset.id);
+      }));
+    }
+
+    function renderStateControls() {
+      stateButtons.innerHTML = states.map((state) => `<button class="state-button ${state.id === 'normal' ? 'active' : ''}" data-state="${state.id}">${state.label}</button>`).join('');
+      stateButtons.querySelectorAll('button').forEach((button) => button.addEventListener('click', () => setState(button.dataset.state)));
+      stateGallery.innerHTML = states.filter((state) => state.id !== 'normal').map((state) => `<article class="state-swatch"><strong>${state.label}</strong><p>${state.copy}</p></article>`).join('');
+    }
+
+    function renderGallery(filterGroup = 'all') {
+      const visible = filterGroup === 'all' ? screens : screens.filter((screen) => screen.group === filterGroup);
+      galleryGrid.innerHTML = visible.map((screen) => `<article class="gallery-card"><button data-id="${screen.id}" aria-label="打开 ${screen.title}"><div class="mini-device"><div class="mini-screen"><div class="mini-line short"></div><div class="mini-line"></div><div class="mini-hero"></div><div class="mini-row"></div><div class="mini-row"></div><div class="mini-accent"></div></div></div><h2>${String(screens.indexOf(screen) + 1).padStart(2, '0')} · ${screen.title}</h2><p>${screen.group}</p></button></article>`).join('');
+      galleryGrid.querySelectorAll('button').forEach((button) => button.addEventListener('click', () => {
+        modeSelect.value = 'prototype';
+        switchMode('prototype');
+        navigate(button.dataset.id);
+      }));
+    }
+
+    function switchMode(mode) {
+      prototypeView.hidden = mode !== 'prototype';
+      galleryView.hidden = mode !== 'gallery';
+      if (mode === 'gallery') renderGallery(groupSelect.value);
+    }
+
+    modeSelect.addEventListener('change', () => switchMode(modeSelect.value));
+    groupSelect.addEventListener('change', () => {
+      if (modeSelect.value === 'gallery') renderGallery(groupSelect.value);
+      if (groupSelect.value !== 'all') {
+        const first = screens.find((screen) => screen.group === groupSelect.value);
+        if (first && modeSelect.value === 'prototype') navigate(first.id);
+      }
+    });
+    document.getElementById('themeButton').addEventListener('click', () => {
+      document.body.dataset.theme = document.body.dataset.theme === 'dark' ? 'light' : 'dark';
+    });
+    document.getElementById('resetButton').addEventListener('click', () => {
+      modeSelect.value = 'prototype';
+      groupSelect.value = groups[1];
+      switchMode('prototype');
+      navigate('today-home');
+    });
+
+    renderDirectory();
+    renderStateControls();
+    renderGallery();
+    navigate(currentId);
+  </script>
+</body>
+</html>

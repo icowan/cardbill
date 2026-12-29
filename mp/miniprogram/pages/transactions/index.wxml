@@ -1,0 +1,78 @@
+<navigation-bar back="{{false}}"/>
+<view class="page">
+  <view class="mast"><view class="title">每一笔</view>
+    <button wx:if="{{!needsLogin}}" class="icon-button" aria-label="账单工具" bindtap="openTools"><mz-icon name="folder-open"/></button>
+    <button class="icon-button" aria-label="记一笔" wx:if="{{writable && !needsLogin}}" bindtap="openCapture"><view class="add"><mz-icon name="plus" tone="white"/></view></button>
+  </view>
+  <view class="tabs" wx:if="{{tabs.length && !needsLogin}}">
+    <button wx:for="{{tabs}}" wx:key="key" class="{{active===item.key?'selected':''}}" data-key="{{item.key}}" bindtap="switchView">{{item.label}}<text class="notice" wx:if="{{item.key==='pending' && pendingCount}}"/></button>
+  </view>
+  <state-panel wx:if="{{needsLogin}}" title="登录后查看流水" action-label="去登录" bind:action="gotoLogin"/>
+  <state-panel wx:elif="{{loading}}" state="loading" title="正在读取"/>
+  <state-panel wx:elif="{{error}}" state="error" title="读取失败" message="{{error}}" action-label="重试" bind:action="retryTransactions"/>
+  <block wx:elif="{{active==='all'}}">
+    <view class="totals">
+      <picker mode="date" fields="month" value="{{month}}" bindchange="changeMonth"><view class="month">{{monthLabel}}<mz-icon name="chevron-down" size="{{15}}"/></view></picker>
+      <view><view class="row__meta">支出</view><view class="money">{{hiddenAmount?'••••':spentText}}</view></view>
+      <view><view class="row__meta">收入</view><view class="money income">{{hiddenAmount?'••••':incomeText}}</view></view>
+      <button class="icon-button" aria-label="筛选流水" bindtap="openFilter"><mz-icon name="list-filter"/></button>
+    </view>
+    <button class="chip chip--active" wx:if="{{filter.key!=='all'}}" bindtap="resetFilter">{{filter.label}} ×</button>
+    <button wx:if="{{refreshError}}" class="text-button" bindtap="retryTransactions">{{refreshError}} · 重新读取</button>
+    <state-panel wx:if="{{!groups.length}}" state="empty" title="本月暂无匹配流水" message="可以更换月份或筛选条件。"/>
+    <block wx:for="{{groups}}" wx:key="date" wx:for-item="group">
+      <view class="day"><text>{{group.title}}</text><text>{{group.weekday}}</text><text>{{hiddenAmount?'••••':group.net}}</text></view>
+      <view class="surface">
+        <view class="row" wx:for="{{group.items}}" wx:key="id" data-id="{{item.id}}" bindtap="openRecord">
+          <mz-icon name="{{item.icon.name}}" tone="{{item.icon.tone}}" badge="{{true}}"/>
+          <view class="row__main"><view class="row__title">{{item.merchant}}</view><view class="row__meta">{{item.category}} · {{item.time}} {{item.status==='confirmed'?'':item.statusText}}</view></view>
+          <view class="row__value {{item.amountTone}}">{{hiddenAmount?'••••':item.amountText}}</view>
+        </view>
+      </view>
+    </block>
+    <button wx:if="{{nextCursor}}" class="text-button" loading="{{loadingMore}}" bindtap="loadMore">加载更多</button>
+    <view wx:elif="{{groups.length}}" class="note end">本月流水已全部显示</view>
+  </block>
+  <block wx:elif="{{active==='calendar'}}">
+    <view class="surface calendar">
+      <view class="section__head"><picker mode="date" fields="month" value="{{month}}" bindchange="changeMonth">{{calendarLabel}} <mz-icon name="chevron-down" size="{{14}}"/></picker><button class="chip chip--active" bindtap="jumpToday">今天</button></view>
+      <view class="grid">
+        <text wx:for="{{weekdays}}" wx:key="*this">{{item}}</text>
+        <view wx:for="{{grid}}" wx:key="date"><button wx:if="{{item.day}}" data-date="{{item.date}}" class="{{date===item.date?'chosen':''}}" bindtap="selectDate">{{item.day}}<view class="dots"><text wx:if="{{item.actual}}" class="dot"/><text wx:if="{{item.scheduled}}" class="dot next"/></view></button></view>
+      </view>
+      <view class="row__meta end"><text class="dot"/> 已入账　<text class="dot next"/> 待办与到期还款</view>
+    </view>
+    <view class="section__head"><view class="section__title">{{dayLabel}}</view></view>
+    <view class="surface">
+      <view class="row" wx:for="{{calendarItems}}" wx:key="id" wx:if="{{item.localDate===date}}" data-id="{{item.sourceId}}" data-type="{{item.type}}" bindtap="openEvent">
+        <mz-icon name="{{item.icon.name}}" tone="{{item.icon.tone}}" badge="{{true}}"/>
+        <view class="row__main"><view class="row__title">{{item.title}}</view><view class="row__meta">{{item.name}} · {{item.time}}</view></view>
+        <view class="row__value {{item.amountTone}}">{{hiddenAmount?'••••':item.amountText}}</view>
+      </view>
+      <view class="note end" wx:if="{{!hasEvents}}">当天没有记录</view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="section" wx:if="{{capabilities.recurring}}">
+      <view class="section__head"><view class="section__title">周期账</view><button class="link" bindtap="openRules">管理规则 〉</button></view>
+      <view wx:for="{{occurrences}}" wx:key="id" class="surface pending">
+        <view class="row" data-id="{{item.id}}" bindtap="openOccurrence">
+          <mz-icon name="{{item.icon.name}}" tone="violet" badge="{{true}}"/>
+          <view class="row__main"><view class="row__title">{{item.merchant}}</view><view class="row__meta">{{item.scheduledText}} · {{item.accountText}}</view></view>
+          <view class="row__value {{item.amountTone}}">{{hiddenAmount?'••••':item.amountText}}</view>
+        </view>
+        <view class="action-grid" wx:if="{{writable}}"><button class="text-button" data-id="{{item.id}}" data-action="skip" disabled="{{!!occurrenceBusyId}}" bindtap="actOccurrence">跳过</button><button class="primary" data-id="{{item.id}}" data-action="confirm" disabled="{{!!occurrenceBusyId}}" bindtap="actOccurrence">确认入账</button></view>
+      </view>
+      <view class="note">{{occurrenceSuccess || (occurrences.length?'周期账到期时先在这里提醒，确认后才影响余额。':'没有待确认的周期账')}}</view>
+    </view>
+    <button class="text-button" wx:if="{{occurrenceError}}" bindtap="retryTransactions">{{occurrenceError}} · 重试</button>
+    <view class="section" wx:if="{{capabilities.recognition.jobInbox}}">
+      <view class="section__head"><view class="section__title">凭证识别</view></view>
+      <view class="surface"><view class="row" bindtap="openInbox"><mz-icon name="scan-line" tone="orange" badge="{{true}}"/><view class="row__main"><view class="row__title">识别收件箱</view><view class="row__meta">截图、小票和支付通知</view></view><text>{{inboxCount}} 笔 〉</text></view></view>
+    </view>
+  </block>
+</view>
+<mz-sheet show="{{toolsOpen}}" title="账单工具" bind:close="closeTools">
+  <view class="row" wx:if="{{writable}}" bindtap="openImport"><mz-icon name="folder-open" tone="orange" badge="{{true}}"/>账单导入</view>
+  <view class="row" bindtap="openRecycle"><mz-icon name="trash-2" tone="blue" badge="{{true}}"/>回收站</view>
+</mz-sheet>

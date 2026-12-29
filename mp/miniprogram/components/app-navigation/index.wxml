@@ -1,0 +1,15 @@
+<view wx:if="{{!scenic && !transparent}}" style="height:{{height}}px"></view>
+<view class="weui-navigation-bar {{extClass}} {{(scenic || transparent) && !scrolled ? 'clear' : ''}} {{scenic === 'dusk' && !scrolled ? 'night' : ''}}" style="padding-top:{{top}}px;height:{{height}}px;">
+  <view wx:if="{{back}}" bindtap="back" hover-class="touch" class="weui-navigation-bar__back" aria-role="button" aria-label="返回"><view class="arrow"/></view>
+  <view wx:elif="{{bookName}}" class="book" style="max-width:calc(100% - {{right+62}}px)" bindtap="selectBook" hover-class="touch" aria-role="button" aria-label="切换账本，当前{{bookName}}">
+    <image class="mark" src="/assets/art/mark.png"/><text>{{bookName}}</text><mz-icon name="chevron-down" tone="{{scenic==='dusk'&&!scrolled ? 'white':'ink'}}" size="{{16}}"/>
+  </view>
+  <slot wx:else name="left"/>
+  <view class="weui-navigation-bar__center" style="margin:0 {{right}}px">
+    <text wx:if="{{title}}">{{title}}</text><slot wx:else name="center"/>
+  </view>
+  <view wx:if="{{actionIcon || rightIcon}}" class="weui-navigation-bar__right-action" style="right:{{right}}px" bindtap="rightAction" hover-class="touch" aria-role="button" aria-label="{{actionLabel || '家庭成员'}}">
+    <mz-icon wx:if="{{actionIcon}}" name="{{actionIcon}}" tone="{{scenic==='dusk'&&!scrolled?'white':'ink'}}" size="{{21}}"/>
+    <image wx:else style="width:22px;height:22px" src="{{rightIcon}}"/>
+  </view>
+</view>

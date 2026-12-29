@@ -1,0 +1,61 @@
+<navigation-bar title="{{view==='filter'?'筛选流水':view==='recycle'?'回收站':view==='import'?'账单导入':'流水详情'}}"/>
+<view class="page page--dock">
+  <state-panel wx:if="{{loading}}" state="loading" title="正在读取"/>
+  <state-panel wx:elif="{{error}}" state="error" title="读取失败" message="{{error}}" action-label="重新读取" bind:action="load"/>
+  <button wx:elif="{{view==='import'}}" class="primary" bindtap="openImport">打开导入</button>
+  <block wx:elif="{{view==='filter'}}">
+    <view class="title">查看哪些记录？</view>
+    <view class="surface section">
+      <view wx:for="{{filterOptions}}" wx:key="key" class="row {{selected===item.key?'active':''}}" data-key="{{item.key}}" bindtap="chooseFilter">
+        <mz-icon name="{{item.icon.name}}" tone="{{item.icon.tone}}" badge="{{true}}"/><view class="row__main">{{item.label}}</view>
+        <view wx:if="{{selected===item.key}}" class="check"><mz-icon name="check" size="{{16}}" tone="white"/></view><view wx:else class="circle"/>
+      </view>
+    </view>
+    <view class="dock"><button class="primary" bindtap="applyFilter">应用筛选</button><button class="text-button" bindtap="resetFilter">重置</button></view>
+  </block>
+  <block wx:elif="{{view==='recycle'}}">
+    <view class="feature"><mz-icon name="trash-2" tone="blue" size="{{34}}" badge="{{true}}"/><view>最近删除</view><text>移到这里的流水会保留 30 天。</text></view>
+    <view class="surface">
+      <view class="row" wx:for="{{recycleItems}}" wx:key="id">
+        <mz-icon name="{{item.icon.name}}" tone="{{item.icon.tone}}" badge="{{true}}"/>
+        <view class="row__main"><view class="row__title">{{item.merchant}}</view><view class="row__meta">{{item.dateText}} · {{hiddenAmount?'••••':item.amountText}}</view><view wx:if="{{item.warning}}" class="row__meta">{{item.warning}}</view></view>
+        <button wx:if="{{writable && !item.warning}}" class="chip chip--active" data-id="{{item.id}}" loading="{{restoreBusyId===item.id}}" disabled="{{!!restoreBusyId}}" bindtap="restore">恢复</button>
+      </view>
+      <view class="row" wx:if="{{!recycleItems.length}}">回收站已清空</view>
+    </view>
+    <view class="note">恢复后会重新计入对应账户和报表。</view>
+  </block>
+  <block wx:elif="{{conflict}}">
+    <view class="feature"><mz-icon name="refresh-cw" tone="yellow" size="{{32}}" badge="{{true}}"/><view>这笔流水刚被修改</view><text>账本已有更新，你的修改还没有保存。</text></view>
+    <view class="surface">
+      <view class="field">原摘要<text>{{original.merchant}}</text></view>
+      <view class="field">最新版本<text>{{latest.merchant || '暂时无法读取'}}</text></view>
+      <view class="field">你填写的摘要<text>{{transaction.merchant}}</text></view>
+      <view class="field" wx:if="{{transaction.note!==original.note}}">你填写的备注<text>{{transaction.note}}</text></view>
+      <view class="field" wx:if="{{categoryRequired}}">你选择的分类<text>{{addingCategory?categoryName:categoryOptions[categoryIndex]}}</text></view>
+    </view>
+    <view class="note">先查看最新内容，再决定要保留的修改。</view>
+    <view class="dock"><button class="primary" bindtap="load">查看最新版本</button></view>
+  </block>
+  <block wx:elif="{{transaction}}">
+    <view class="surface ticket">
+      <view class="head"><mz-icon name="{{row.icon.name}}" tone="{{row.icon.tone}}" badge="{{true}}"/><view>{{original.merchant}}</view><view class="amount {{row.amountTone}}">{{hiddenAmount?'••••':row.amountText}}</view><text>{{dateText}} · {{row.statusText}}</text></view>
+      <view class="tear"/>
+      <label class="field">摘要<input value="{{transaction.merchant}}" disabled="{{!writable||saving}}" data-key="merchant" bindinput="editField"/></label>
+      <view class="field" wx:if="{{categoryRequired}}">分类<picker range="{{categoryOptions}}" value="{{categoryIndex}}" disabled="{{!writable||saving}}" bindchange="changeCategory">{{categoryOptions[categoryIndex]}} 〉</picker></view>
+      <label class="field" wx:if="{{addingCategory}}">新分类名称<input value="{{categoryName}}" disabled="{{!writable||saving}}" bindinput="inputCategoryName" maxlength="64"/></label>
+      <view class="field">{{row.kind==='income'||row.kind==='refund'?'入账账户':'支出账户'}}<text>{{transaction.accountName}}</text></view>
+      <view class="field" wx:if="{{destination}}">{{row.kind==='repayment'?'信用卡/贷款':'目标账户'}}<text>{{destination}}</text></view>
+      <label class="field">备注<input value="{{transaction.note}}" disabled="{{!writable||saving}}" data-key="note" bindinput="editField" placeholder="选填"/></label>
+    </view>
+    <button wx:if="{{writable && !warning}}" class="text-button remove" disabled="{{saving}}" bindtap="askDelete"><mz-icon name="trash-2" tone="red"/> 移到回收站</button>
+    <view class="note center">{{warning || (writable?'移除后 30 天内可恢复。':'当前账本仅可查看')}}</view>
+    <view class="dock" wx:if="{{writable && transaction.version}}"><button class="primary" disabled="{{saving}}" loading="{{saving}}" bindtap="save">保存修改</button></view>
+  </block>
+  <view class="note failure" wx:if="{{saveError}}">{{saveError}}</view>
+</view>
+<mz-sheet show="{{confirmDelete}}" title="{{transaction.repaymentLink==='linked'?'撤销这笔还款？':'移到回收站？'}}" bind:close="cancelDelete">
+  <view class="note">{{transaction.repaymentLink==='linked'?'将同步撤销还款，恢复来源账户余额和信用卡待还金额。':'移除后会更新账户余额和报表，30 天内可恢复。'}}</view>
+  <button class="primary destructive" loading="{{saving}}" disabled="{{saving}}" bindtap="remove">{{transaction.repaymentLink==='linked'?'确认撤销还款':'移到回收站'}}</button>
+  <button class="text-button" bindtap="cancelDelete">取消</button>
+</mz-sheet>

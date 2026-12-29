@@ -1,15 +1,7 @@
-/**
- * @Time : 3/30/21 5:44 PM
- * @Author : solacowa@gmail.com
- * @File : service_tracer
- * @Software: GoLand
- */
-
 package service
 
 import (
 	"fmt"
-	"github.com/icowan/config"
 	"github.com/opentracing/opentracing-go"
 	"github.com/uber/jaeger-client-go"
 	jaegerConfig "github.com/uber/jaeger-client-go/config"
@@ -18,21 +10,26 @@ import (
 )
 
 // 使用jaeger
-func newJaegerTracer(config *config.Config) (tracer opentracing.Tracer, closer io.Closer, err error) {
+func newJaegerTracer() (tracer opentracing.Tracer, closer io.Closer, err error) {
 	cfg := &jaegerConfig.Configuration{
 		Sampler: &jaegerConfig.SamplerConfig{
-			Type:  config.GetString("tracer", "jaeger.type"),        //固定采样
-			Param: float64(config.GetInt("tracer", "jaeger.param")), //1=全采样、0=不采样
+			Type:  tracerJaegerType,  //固定采样
+			Param: tracerJaegerParam, //1=全采样、0=不采样
 		},
 		Reporter: &jaegerConfig.ReporterConfig{
-			//QueueSize:          200, // 缓冲区越大内存消耗越大,默认100
-			LogSpans:           config.GetBool("tracer", "jaeger.logspans"),
-			LocalAgentHostPort: config.GetString("tracer", "jaeger.host"),
+			QueueSize:          200, // 缓冲区越大内存消耗越大,默认100
+			LogSpans:           tracerJaegerLogSpans,
+			LocalAgentHostPort: tracerJaegerHost,
 		},
-		ServiceName: fmt.Sprintf("%s.%s", appName, namespace),
+		ServiceName: fmt.Sprintf("%s.%s", serverName, namespace),
 	}
 	metricsFactory := prometheus.New()
-	tracer, closer, err = cfg.NewTracer(jaegerConfig.Logger(jaeger.StdLogger), jaegerConfig.Metrics(metricsFactory))
+	tracer, closer, err = cfg.NewTracer(
+		jaegerConfig.Logger(jaeger.StdLogger),
+		jaegerConfig.Metrics(metricsFactory),
+		jaegerConfig.MaxTagValueLength(1024), // 设置最大标签值长度，默认是 1024
+		//jaegerConfig.Gen128Bit(true),
+	)
 	if err != nil {
 		return
 	}

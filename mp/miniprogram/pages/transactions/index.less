@@ -1,0 +1,33 @@
+.mast,.month,.add,.tabs,.totals,.day { display:flex; align-items:center; }
+.icon-button { width:44px; min-height:44px; display:flex; justify-content:center; align-items:center; }
+.mast .title { flex:1; }
+.add { background:var(--brand); border-radius:50%; width:34px; height:34px; justify-content:center; }
+.tabs { margin:12px 0; padding:3px; background:var(--well); border-radius:12px; }
+.tabs button { flex:1; font-size:14px; color:var(--muted); height:44px; }
+.tabs .selected { background:var(--surface); color:var(--ink); border-radius:9px; box-shadow:0 1px 4px #0001; }
+.notice,.dot { display:inline-block; border-radius:50%; width:6px; height:6px; background:var(--brand); vertical-align:top; }
+.totals { justify-content:space-between; font-size:15px; gap:6px; flex-wrap:wrap; }
+.month { min-height:44px; min-width:44px; gap:3px; }
+.totals .money { font-size:clamp(13px,4.2vw,18px); font-weight:650; }
+.day { margin:18px 4px 8px; gap:10px; color:var(--muted); font-size:13px; }
+.day text:first-child { font-size:15px; font-weight:600; color:var(--ink); }
+.day text:last-child { margin-left:auto; }
+.income { color:var(--green); }
+.transfer { color:var(--blue); }
+.end { text-align:center; padding:16px 0; }
+.pending { margin-bottom:12px; }
+.pending .action-grid { padding:12px; }
+.calendar { padding:16px 8px 0; }
+.calendar .section__head { margin:0 8px 8px; }
+.grid { display:grid; grid-template-columns:repeat(7,1fr); text-align:center; gap:2px; }
+.grid>text { font-size:13px; color:var(--muted); margin:8px 0; }
+.grid button { position:relative; width:100%; height:44px; padding:0; font-size:16px; font-weight:550; }
+.chosen { background:var(--brand); color:white; border-radius:14px; }
+.dots { position:absolute; bottom:5px; width:100%; left:0; line-height:4px; }
+.dot { background:var(--blue); vertical-align:middle; margin:0 1px; }
+.next { background:var(--brand); }
+.chosen .dot { background:white; }
+
+.mast .icon-button:first-of-type { background:var(--surface); border:5px solid var(--paper); border-radius:50%; }
+.totals .row__meta { margin:0 0 2px; }
+@media (max-width:365px) { .totals .money { font-size:13px; } }

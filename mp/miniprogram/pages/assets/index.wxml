@@ -1,0 +1,40 @@
+<navigation-bar id="assets-nav" scenic="dusk" book-name="{{bookName}}" back="{{false}}" action-icon="users" bind:book="changeBook" bind:rightaction="openFamily"/>
+<amount-hero label="净资产" scenic="dusk" amount="{{netWorthText || '—'}}" detail="{{canOpenTimeline?'资金时间线':''}}" hidden-amount="{{hiddenAmount}}" bind:privacy="togglePrivacy" bind:explain="openTimeline"/>
+<view class="page assets">
+  <state-panel wx:if="{{loading}}" state="loading" title="正在清点家底"/>
+  <state-panel wx:elif="{{error}}" state="error" title="家底暂时没算清" message="{{error}}" action-label="重新读取" bind:action="load"/>
+  <state-panel wx:elif="{{needsLogin}}" state="empty" title="登录后看清家底" message="登录后查看账户、信用卡账单和贷款。" action-label="微信登录" bind:action="gotoLogin"/>
+  <block wx:else>
+    <view class="surface totals">
+      <view><view class="row__meta"><text class="dot"/>总资产</view><view class="money">{{hiddenAmount?'••••':assetsText}}</view></view>
+      <view><view class="row__meta"><text class="dot debt"/>总负债</view><view class="money">{{hiddenAmount?'••••':debtText}}</view></view>
+    </view>
+    <view class="section">
+      <view class="section__head"><view class="section__title">我的账户</view><button wx:if="{{writable}}" class="link" data-view="account-edit" bindtap="openView">＋ 添加</button></view>
+      <view class="surface">
+        <view wx:if="{{!accounts.length}}" class="row">还没有账户</view>
+        <view wx:for="{{accounts}}" wx:key="id" class="row" data-view="account" data-id="{{item.id}}" bindtap="openView">
+          <view class="avatar {{item.tone}}"><mz-icon name="{{item.icon}}" tone="white"/></view>
+          <view class="row__main"><view class="row__title">{{item.name}}</view><view class="row__meta">{{item.includeInNetWorth?item.label:'未计入净资产'}}</view></view>
+          <view class="row__value">{{hiddenAmount?'••••':item.balanceText}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="section">
+      <view class="section__head"><view class="section__title">信用卡与贷款</view><button class="link" data-view="liabilities" bindtap="openView">管理 〉</button></view>
+      <view class="surface">
+        <view class="row" wx:if="{{!statements.length && !liabilities.length}}">暂无信用卡账单和贷款</view>
+        <view wx:for="{{statements}}" wx:key="id" class="row" data-view="statement" data-id="{{item.id}}" bindtap="openView">
+          <view class="avatar orange"><mz-icon name="credit-card" tone="white"/></view>
+          <view class="row__main"><view class="row__title">{{item.cardName}}</view><view class="row__meta">{{item.dueText}} 到期 · {{item.statusText}}</view></view>
+          <view class="row__value">{{hiddenAmount?'••••':item.remainingText}}</view>
+        </view>
+        <view wx:for="{{liabilities}}" wx:key="id" class="row" data-view="loan" data-id="{{item.id}}" bindtap="openView">
+          <view class="avatar violet"><mz-icon name="graduation-cap" tone="white"/></view>
+          <view class="row__main"><view class="row__title">{{item.name}}</view><view class="row__meta">{{item.dueText}} 到期</view></view>
+          <view class="row__value">{{hiddenAmount?'••••':item.balanceText}}</view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

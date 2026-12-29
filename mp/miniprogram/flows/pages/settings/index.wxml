@@ -1,0 +1,35 @@
+<navigation-bar title="设置" />
+<view class="page">
+  <view class="section__title">账本与成员</view>
+  <view class="surface">
+    <view class="row" bindtap="open" data-route="/flows/pages/family/index?view=books"><mz-icon name="book-open" tone="orange" badge="{{true}}"/><text class="row__main">切换或新建账本</text><text class="book-name">{{bookName}}</text><mz-icon name="chevron-right" tone="muted"/></view>
+    <view class="row" bindtap="open" data-route="/flows/pages/family/index"><mz-icon name="users" tone="violet" badge="{{true}}"/><text class="row__main">家庭成员</text><mz-icon name="chevron-right" tone="muted"/></view>
+    <view wx:if="{{!readOnly}}" class="row" bindtap="open" data-route="/flows/pages/onboarding/index?mode=baseline"><mz-icon name="wallet" tone="green" badge="{{true}}"/><text class="row__main">收支基线</text><mz-icon name="chevron-right" tone="muted"/></view>
+  </view>
+  <view class="section section__title">消息提醒</view>
+  <state-panel wx:if="{{notificationLoading}}" state="loading" title="正在读取提醒配置" />
+  <state-panel wx:elif="{{notificationError}}" state="error" title="暂时无法设置提醒" message="{{notificationError}}" action-label="重新读取" bind:action="retryNotifications"/>
+  <view wx:elif="{{notificationPreferences}}" class="surface">
+    <view class="row"><mz-icon name="calendar-days" tone="violet" badge="{{true}}"/><view class="row__main">每周周刊<view class="row__meta">周日晚上提醒我查看</view></view><switch disabled="{{updating || authorizing}}" checked="{{notificationPreferences.weeklyReportReminder}}" data-key="weeklyReportReminder" bindchange="toggle" color="#ff5b29"/></view>
+    <view class="row"><mz-icon name="credit-card" tone="blue" badge="{{true}}"/><view class="row__main">信用卡还款<view class="row__meta">还款日前 3 天提醒我</view></view><switch disabled="{{updating || authorizing}}" checked="{{notificationPreferences.cardDueReminder}}" data-key="cardDueReminder" bindchange="toggle" color="#ff5b29"/></view>
+    <button wx:if="{{oneTimeTemplates.length}}" class="row" loading="{{authorizing}}" disabled="{{updating || authorizing}}" data-mode="one_time" bindtap="authorizeNotifications"><mz-icon name="bell" tone="orange" badge="{{true}}"/><text class="row__main">微信订阅授权 · 一次性</text><mz-icon name="chevron-right" tone="muted"/></button>
+    <button wx:if="{{longTermTemplates.length}}" class="row" loading="{{authorizing}}" disabled="{{updating || authorizing}}" data-mode="long_term" bindtap="authorizeNotifications"><mz-icon name="bell" tone="orange" badge="{{true}}"/><text class="row__main">微信订阅授权 · 持续</text><mz-icon name="chevron-right" tone="muted"/></button>
+    <view wx:if="{{!oneTimeTemplates.length && !longTermTemplates.length}}" class="row"><mz-icon name="bell" tone="orange" badge="{{true}}"/><text class="row__main">微信订阅授权</text><text class="row__meta">暂未开放</text></view>
+  </view>
+  <state-panel wx:if="{{capabilityError}}" state="error" title="未能读取可用功能" message="{{capabilityError}}" bind:action="load" action-label="重试"/>
+  <block wx:if="{{capabilities}}">
+    <view class="section section__title">记账规则</view>
+    <view class="surface">
+      <view class="row" data-route="{{capabilities.rules ? '/flows/pages/rules/index?view=category' : ''}}" bindtap="open"><mz-icon name="tags" tone="blue" badge="{{true}}"/><text class="row__main">分类规则</text><mz-icon wx:if="{{capabilities.rules}}" name="chevron-right" tone="muted"/><text wx:else class="row__meta">暂未开放</text></view>
+      <view class="row" data-route="{{capabilities.recurring ? '/flows/pages/rules/index?view=recurring' : ''}}" bindtap="open"><mz-icon name="calendar-clock" tone="violet" badge="{{true}}"/><text class="row__main">周期账规则</text><mz-icon wx:if="{{capabilities.recurring}}" name="chevron-right" tone="muted"/><text wx:else class="row__meta">暂未开放</text></view>
+    </view>
+  </block>
+  <view class="section section__title">隐私与数据</view>
+  <view class="surface">
+    <view wx:if="{{capabilities}}" class="row" data-route="{{capabilities.privacy ? '/flows/pages/privacy/index' : ''}}" bindtap="open"><mz-icon name="shield-check" tone="green" badge="{{true}}"/><text class="row__main">隐私偏好</text><mz-icon wx:if="{{capabilities.privacy}}" name="chevron-right" tone="muted"/><text wx:else class="row__meta">暂未开放</text></view>
+    <view wx:if="{{capabilities}}" class="row" data-route="{{capabilities.dataExport ? '/flows/pages/export/index' : ''}}" bindtap="open"><mz-icon name="download" tone="blue" badge="{{true}}"/><text class="row__main">导出数据</text><mz-icon wx:if="{{capabilities.dataExport}}" name="chevron-right" tone="muted"/><text wx:else class="row__meta">暂未开放</text></view>
+    <view class="row" data-route="/flows/pages/privacy-policy/index" bindtap="open"><mz-icon name="file-text" tone="muted" badge="{{true}}"/><text class="row__main">隐私政策</text><mz-icon name="chevron-right" tone="muted"/></view>
+  </view>
+  <view wx:if="{{canOpenDev}}" class="section surface"><view class="row" data-route="/flows/pages/dev/index" bindtap="open"><mz-icon name="terminal" tone="blue" badge="{{true}}"/><text class="row__main">开发环境调试</text><mz-icon name="chevron-right" tone="muted"/></view></view>
+  <view class="danger-zone surface section"><button class="danger-zone__action" bindtap="deleteAccount">查看注销说明</button></view>
+</view>
