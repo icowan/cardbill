@@ -1,10 +1,13 @@
 .idea/
 app.cfg
 .gstack/
-.env.mingzhang
 .env
-.env.prod
+.env.*
+!.env.example
+!.env.*.example
 .codex/config.toml
+.claude/settings.local.json
+/.worktrees/
 storage/
 /mingzhang
 mp/node_modules/

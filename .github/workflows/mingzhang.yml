@@ -27,6 +27,8 @@ jobs:
         with: { go-version: "1.26.x", cache: true }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: mp/package-lock.json }
+      - run: npm ci
+        working-directory: mp
       - run: make mingzhang-check
       - run: go test -race ./internal/repository/financecore ./internal/mingzhang/app
       - run: go run ./cmd/mingzhang migrate core up
@@ -53,7 +55,5 @@ jobs:
       - run: go test -run '^$' -bench BenchmarkReport100KPostgres -benchtime=5x ./internal/repository/financecore
         env:
           BENCH_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/mingzhang_test?sslmode=disable
-      - run: npm ci
-        working-directory: mp
-      - run: npm run lint && npm test -- --run
+      - run: npm run e2e:static
         working-directory: mp

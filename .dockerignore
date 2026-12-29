@@ -2,6 +2,9 @@
 .git/**
 .env
 .env.*
+app.cfg
+.gstack
+.worktrees
 .codex
 .codex/**
 .claude

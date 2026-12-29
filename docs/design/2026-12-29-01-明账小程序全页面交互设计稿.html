@@ -710,9 +710,9 @@ const fmt=n=>n.toLocaleString('zh-CN')
 const icon=(name,size=20)=>`<svg class="ic" style="--i:${size}px" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-${name}"/></svg>`
 const arrow=`<span class="chev">${icon('chevron-right',16)}</span>`
 const initial={
-  book:'我的账本',private:false,pick:'控制某类支出',kind:'个人账本',name:'我的账本',income:'15000',fixed:'4800',saving:'3000',week:true,due:false,
-  selected:[],manual:'',merchant:'',category:'餐饮',account:'微信钱包',filter:'全部',tempFilter:'全部',day:15,bar:5,year:10,
-  scope:'个人资料',retention:'识别完成后删除',action:'工作日带两次午饭',entry:0,accepted:false,added:[],removed:[],paid:100000,
+  book:'我的账本',role:'所有者',private:false,pick:'控制某类支出',kind:'个人账本',name:'我的账本',income:'15000',fixed:'4800',saving:'3000',week:true,due:false,
+  selected:[],extraAccounts:[],manual:'',merchant:'',category:'餐饮',account:'微信钱包',filter:'全部',tempFilter:'全部',day:15,bar:5,year:10,
+  scope:'个人资料',retention:'识别完成后删除',action:'工作日带两次午饭',entry:0,accepted:false,added:[],removed:[],hasStatement:true,paid:100000,
   access:'编辑者',source:'微信账单',skip:[3],recovered:[],uploads:2
 }
 let v=structuredClone(initial)
@@ -772,11 +772,11 @@ function amount(n){
   return v.private?'••••••':`<span class="yuan">¥</span>${value}<span class="fen">.${fraction}</span>`
 }
 const eye=()=>ib(v.private?'eye-off':'eye','!hide',v.private?'显示金额':'隐藏金额','eye',18)
-const categories=['餐饮','购物','交通','居住','娱乐','日用','其他']
-const accounts=['微信钱包','招行储蓄卡','建行储蓄卡','支付宝']
+let categories=['餐饮','购物','交通','居住','娱乐','日用','其他']
+let accounts=['微信钱包','招行储蓄卡','建行储蓄卡','支付宝']
 const icons=Object.assign(Object.create(null),{日用:['package','blue'],餐饮:['utensils','orange'],咖啡:['coffee','yellow'],购物:['shopping-bag','violet'],交通:['tram-front','blue'],居住:['house','aqua'],娱乐:['music-2','violet'],收入:['briefcase-business','green'],其他:['ellipsis','sub'],买菜:['shopping-basket','green'],退货退款:['rotate-ccw','green']})
 const categoryBadge=label=>badge(...(icons[label]||icons.其他))
-const records=[
+let records=[
  ['盒马鲜生','餐饮',6860,'18:42',15,'微信钱包','买菜'],['Manner Coffee','餐饮',3200,'14:26',15,'支付宝','咖啡'],['地铁出行','交通',800,'08:35',15,'微信钱包'],
  ['优衣库','购物',18900,'17:04',14,'招行储蓄卡'],['小满手工面','餐饮',3000,'12:26',14,'微信钱包'],
  ['滴滴出行','交通',6500,'21:32',13,'支付宝'],['山野食堂','餐饮',6700,'19:20',13,'微信钱包'],
@@ -785,10 +785,11 @@ const records=[
 ]
 function liveRecords(){return [...v.added,...records].map((r,i)=>({r,i})).filter(x=>!v.removed.includes(x.i)).sort((a,b)=>b.r[4]-a.r[4])}
 function transaction({r,i},time=false){
-  const [name,cat,fen,at,day,acct,pic]=r,inc=cat==='收入'
-  return row(esc(name),`${esc(cat)} · ${time?at:`${day===15?'今天':'11 月 '+day+' 日'} ${at}`}`,`entry:${i}`,categoryBadge(pic||cat),cost(mask(`${inc?'+':'−'}${yuan(fen)}`),inc?'green':''))
+  const [name,cat,fen,at,day,acct,pic,{destination}={}]=r,inc=cat==='收入'
+  return row(esc(name),`${esc(destination?'还款至'+destination:cat)} · ${time?at:`${day===15?'今天':'11 月 '+day+' 日'} ${at}`}`,`entry:${i}`,categoryBadge(pic||cat),cost(mask(`${destination?'':inc?'+':'−'}${yuan(fen)}`),inc?'green':''))
 }
-const totalOf=(list,income=false)=>list.reduce((s,{r})=>s+((r[1]==='收入')===income?r[2]:0),0)
+// 还款按账户间转移处理，不计入收入或消费。
+const totalOf=(list,income=false)=>list.reduce((s,{r})=>s+(!r[7]?.destination&&(r[1]==='收入')===income?r[2]:0),0)
 const monthSpent=()=>totalOf(liveRecords())
 const income=()=>totalOf(liveRecords(),true)
 const weekRecords=()=>liveRecords().filter(({r})=>r[4]>=9)
@@ -796,11 +797,14 @@ const weekSpent=()=>totalOf(weekRecords())
 function byCategory(list){
   const colors={餐饮:'#ff6834',购物:'#9975ee',交通:'#539aff',居住:'#eeb048',其他:'#38b99f',娱乐:'#bf83dd'}
   const map=new Map()
-  for(const {r} of list)if(r[1]!=='收入')map.set(r[1],(map.get(r[1])||0)+r[2])
+  for(const {r} of list)if(!r[7]?.destination&&r[1]!=='收入')map.set(r[1],(map.get(r[1])||0)+r[2])
   return [...map].map(([name,n])=>[esc(name),n,Object.hasOwn(colors,name)?colors[name]:'#72b5cf']).sort((a,b)=>b[1]-a[1])
 }
-const pendingAmount=()=>228000-v.paid
-const available=()=>1500000-480000-300000-monthSpent()-pendingAmount()
+const pendingAmount=()=>v.hasStatement?228000-v.paid:0
+function available(){
+  const [pay,fixed,saving]=demoBooks.get(v.book).baseline
+  return pay-fixed-saving-monthSpent()-pendingAmount()
+}
 function today(){
   const mode=themeDark()?'dusk':'dawn'
   const hero=`<div class="land ${mode}">${landscape(mode)}<div class="h"><b>本月可安排</b>${eye()}</div>${button(amount(available())+icon('chevron-right',20),'balance','amount')}<p class="under">本周支出 <b class="num">${mask(yuan(weekSpent()))}</b></p></div>`
@@ -817,7 +821,7 @@ function transactions(){
   let text=flowTop('transactions')+`<div class="summary">${button('11 月'+icon('chevron-down',16),'calendar','month')}<div class="monthline"><small>支出</small><div class="num">${mask(yuan(totalOf(list)))}</div></div><div class="monthline"><small>收入</small><div class="num green">${mask(yuan(totalOf(list,true)))}</div></div>${ib('list-filter','filter','筛选流水','iconbtn',22)}</div>`
   if(v.filter!=='全部')text+=button(esc(v.filter)+icon('x',14),'!resetFilter','quick mt')
   for(const day of [...new Set(list.map(x=>x.r[4]))]){
-    const items=list.filter(x=>x.r[4]===day),total=items.reduce((sum,{r})=>sum+(r[1]==='收入'?r[2]:-r[2]),0)
+    const items=list.filter(x=>x.r[4]===day),total=totalOf(items,true)-totalOf(items)
     text+=`<div class="listday"><span><b>${day===15?'今天':day===14?'昨天':'11 月 '+day+' 日'}</b>　周${'日一二三四五六'[(day-1)%7]}</span><span>${total>0?'收':'支'} ${mask(yuan(Math.abs(total)))}</span></div>`+surface(items.map(x=>transaction(x,true)).join(''),'ledger')
   }
   return page('',text+foot('本月流水已全部显示','list-checks'),'','transactions')
@@ -857,14 +861,14 @@ function weekly(){
     `<div class="pair">${button(`<div class="h"><span class="orange">${icon('chart-pie')}</span>本月预算</div><span class="num">${yuan(limit-monthSpent())}</span><small>剩余可用</small>`,'budgets')}${button(`<div class="h"><span class="blue">${icon('flag')}</span>储蓄目标</div><span class="num">¥${fmt(saved/100)}</span><small>已存入 · ${goals.length} 个目标</small>`,'goals')}</div>`
   return page('',body,'','weekly')
 }
-const wallets=[['招商银行','储蓄卡 · 6829',2832000,'#e23e46','landmark'],['建设银行','储蓄卡 · 9081',960000,'#356bdb','landmark'],['微信钱包','零钱',432000,'#16b66b','message-circle'],['支付宝','余额',144000,'#1c8eef','wallet']]
+let wallets=[['招商银行','储蓄卡 · 6829',2832000,'#e23e46','landmark'],['建设银行','储蓄卡 · 9081',960000,'#356bdb','landmark'],['微信钱包','零钱',432000,'#16b66b','message-circle'],['支付宝','余额',144000,'#1c8eef','wallet']]
 function assets(){
   const total=wallets.reduce((s,r,i)=>s+(v['inNet'+i]===false?0:r[2]),0)
   const debt=(v.loanRemoved?0:cents(v.principal||'12000'))+pendingAmount()
   const hero=`<div class="land dusk">${landscape('dusk')}<div class="h"><b>净资产</b>${eye()}</div><div class="amount">${amount(total-debt)}</div>${button('资金时间线'+icon('chevron-right',16),'timeline','under')}</div>`
   const balances=surface(`<div><small><i class="dot green"></i>总资产</small><b class="num">${mask(yuan(total))}</b></div><div><small><i class="dot orange"></i>总负债</small><b class="num">${mask(yuan(debt))}</b></div>`,'balances')
   const accounts=surface(wallets.map(([name,desc,n,c,ic],i)=>row(esc(name),v['inNet'+i]===false?'未计入净资产':desc,`acct:${i}`,bank(ic,c),cost(mask(yuan(n))))).join(''),'ledger')
-  const liability=surface(row('招商银行信用卡',pendingAmount()?'11 月 16 日到期':'已还清','statement',bank('credit-card','#ed6755'),cost(mask(yuan(pendingAmount()))))+(!v.loanRemoved?row(esc(v.loanTitle||'助学贷款'),v.dueAt?esc(v.dueAt)+' 到期':'11 月 22 日到期','loan',bank('graduation-cap','#8776cf'),cost(mask(yuan(cents(v.principal||'12000'))))):''),'ledger')
+  const liability=surface((v.hasStatement?row('招商银行信用卡',pendingAmount()?'11 月 16 日到期':'已还清','statement',bank('credit-card','#ed6755'),cost(mask(yuan(pendingAmount())))):'')+(!v.loanRemoved?row(esc(v.loanTitle||'助学贷款'),v.dueAt?esc(v.dueAt)+' 到期':'11 月 22 日到期','loan',bank('graduation-cap','#8776cf'),cost(mask(yuan(cents(v.principal||'12000'))))):''),'ledger')
   return page('',hero+balances+section('我的账户',button(icon('plus',16)+'添加','add-account','link brand'))+accounts+section('信用卡与贷款','管理','liabilities')+liability,'','assets','front','dusk')
 }
 
@@ -972,6 +976,12 @@ function onboard(step,body,heading,description,cta,go){
 function reminderList(){
   return surface(setting('每周周刊','周日晚上提醒我查看','week',true,badge('calendar-days','violet','sq'))+setting('信用卡还款','还款日前 3 天提醒我','due',false,badge('credit-card','blue','sq'))+item('微信订阅授权','@subscribe','bell','orange','',v.authorized||'未授权'))
 }
+function setupAccounts(){
+  const choices=defaults.accounts.map((name,i)=>({
+    wallet:[name,i===0?'零钱':i===3?'余额':'储蓄卡',0,['#22b471','#df464d','#3770d4','#2095ee'][i],i===0?'message-circle':i===3?'wallet':'landmark']
+  }))
+  return choices.concat(v.extraAccounts)
+}
 function intro(step){
   const options=[['控制某类支出','先设一项分类预算','chart-pie','orange'],['掌握信用卡欠款','看清每张卡还要还多少','credit-card','blue'],['安排还款','按到期时间规划支出','calendar-check','violet'],['判断每月能存多少','给储蓄目标留出空间','piggy-bank','green']]
   const selectGoal=options.map(([n,d,ic,c])=>option(n,d,'pick:pick:'+n,v.pick===n,badge(ic,c))).join('')
@@ -982,7 +992,7 @@ function intro(step){
     case 1:return onboard(1,`<div class="picker pick">${selectGoal}</div>`,'想先管好哪件事？','我们会把相关提醒放在「今天」里。','','baseline')
     case 2:return onboard(2,surface(field('月收入','income','','每月到手金额','money')+field('固定支出','fixed','','房租、水电等','money')+field('计划存下','saving','','每月目标','money'))+note('金额单位为元。暂时不确定的项目可以稍后再填。')+metric('扣除固定支出和储蓄后',`<span id="sum">${yuan(sum)}</span>`,'<small>还没有扣除本月消费和期初欠款</small>','mt'),'每月收支大约多少？','先填个大概，之后可以再调整。','继续','!base')
     case 3:return onboard(3,`<div class="picker pick">${kind}</div>`+section('账本名称')+surface(field('名称','name','','如「我的账本」','text','maxlength="16"')),'这本账和谁一起记？','家庭成员看不到你的个人账本。','','!book')
-    case 4:return onboard(4,surface(accounts.map((a,i)=>option(esc(a),i===0?'零钱':i===3?'余额':'储蓄卡','choose:'+i,v.selected.includes(i),bank(i===0?'message-circle':i===3?'wallet':'landmark',['#22b471','#df464d','#3770d4','#2095ee'][i]))).join(''),'picker')+btn('添加其他账户','add-account','plain','plus')+note('选中的账户初始余额为 0，之后可以在「家底」中校准。'),'带入常用账户','选择日常使用的账户，不需要填写完整卡号。',v.selected.length?'继续':'暂时跳过','intro-reminders')
+    case 4:return onboard(4,surface(setupAccounts().map(({wallet:[name,type,,color,ic]},i)=>option(esc(name),esc(type),'choose:'+i,v.selected.includes(i),bank(ic,color))).join(''),'picker')+btn('添加其他账户','add-account','plain','plus')+note('选中的账户初始余额为 0，之后可以在「家底」中校准。'),'带入常用账户','选择日常使用的账户，不需要填写完整卡号。',v.selected.length?'继续':'暂时跳过','intro-reminders')
     case 5:return onboard(5,reminderList()+info('开启偏好后，还需要在微信中授权订阅。你可以稍后在设置里修改。'),'希望收到哪些提醒？','只在选中的时间提醒你。','继续','intro-check')
     case 6:return onboard(6,surface(row(esc(v.name),v.kind,'intro-book',badge('book-open'))+item('关注目标','intro-goal','flag','violet','',v.pick)+item('月收入','baseline','wallet','green','',yuan(cents(v.income)))+read('固定支出',yuan(cents(v.fixed)))+read('计划存下',yuan(cents(v.saving)))+item('初始账户','intro-accounts','landmark','blue','',v.selected.length+' 个')+item('提醒','intro-reminders','bell','yellow','',reminders||'关闭')),'确认账本信息','点按条目可以回去修改。','创建并进入','!createBook')
   }
@@ -1000,6 +1010,7 @@ function manual(){
     `<div class="numberpad">${['1','2','3'].map(n=>key(n)).join('')}${ib('delete','digit:back','退格','',23)}${['4','5','6','7','8','9','.','0'].map(n=>key(n)).join('')}${key('00')}${button('记下','!post','enter')}</div>`)
 }
 function inbox(){
+  if(!records.length)return page('识别收件箱',title('待确认')+info('暂无待核对的凭证。'),btn('继续添加凭证','capture','','plus'))
   return page('识别收件箱',mast('待确认',ib('refresh-cw','!refresh','刷新','round'))+
     (v.uploads?surface((!v.reviewed?row('全家便利店','支付截图 · 18:51','review',badge('store'),cost('−¥26.80')):'')+(!v.omitted?row('盒马鲜生','购物小票 · 16:05','duplicate',badge('shopping-basket','green'),tag('疑似重复','yellow')):'')):info('所有凭证已核对。'))+
     section('识别中')+surface(row('支付截图','相册 · 1 张','running',badge('image','blue'),cost('68%','blue'))+'<div style="padding:0 16px 2px">'+bar(68,'blue')+'</div>')+
@@ -1015,8 +1026,9 @@ function paste(){
   return page('文字识别',title('粘贴支付通知','只提取你在这里提交的文字。')+surface(memo('pasteText','','粘贴或输入一条支付通知',12000)+`<div class="between"><small id="textcount">${(v.pasteText||'').length} 字</small>${button(icon('clipboard-paste',16)+'粘贴示例','!paste','link')}</div>`,'pad')+info('可以删除无关的姓名、手机号或卡号，再提取信息。'),btn('提取信息','!extract')+btn('换一种方式','capture','plain'),'','longdock')
 }
 function review(advanced=false){
+  const card=(v.draftDst||'招行信用卡')==='招行信用卡'
   const fields=field('商户或用途','draftName','全家便利店')+field('金额（元）','draftSum','26.80','','money')+select('支出账户','draftAccount',accounts)+select('分类','draftCategory',categories)
-  return page(advanced?'完整交易信息':'核对凭证',advanced?title('核对还款信息','还款记录只用于记账，不会发起扣款。')+surface(read('交易类型','信用卡还款')+field('摘要','draftPay','招行还款')+field('金额（元）','draftRepay','1000.00','','money')+select('来源账户','draftSrc',accounts,'招行储蓄卡')+select('还款对象','draftDst',['招行信用卡','助学贷款'])+select('关联账单','draftBill',['11 月账单','不关联']))+btn('新增账户','add-account','plain','plus'):
+  return page(advanced?'完整交易信息':'核对凭证',advanced?title('核对还款信息','还款记录只用于记账，不会发起扣款。')+surface(read('交易类型',card?'信用卡还款':'贷款还款')+field('摘要','draftPay',card?'招行还款':'助学贷款还款')+field('金额（元）','draftRepay','1000.00','','money')+select('来源账户','draftSrc',accounts,'招行储蓄卡')+select('还款对象','draftDst',['招行信用卡','助学贷款'])+select('关联账单','draftBill',card?['11 月账单','不关联']:['不关联']))+btn('新增账户','add-account','plain','plus'):
     `<div class="ticket mt"><div class="header">${badge('store')}<h2>全家便利店</h2><strong>¥26.80</strong><small>11 月 15 日 18:51 · 支付截图</small></div><div class="tear"></div>${fields}</div>`+
     surface(item('新增账户','add-account','wallet','blue')+item('新增分类','@category','tag','orange'),'mt')+note('交易类型为支出。核对金额、账户和分类后再入账。'),
     btn('确认入账',advanced?'!draftpay':'!review')+btn('取消，不入账','@cancelTask','plain'),'','longdock')
@@ -1031,17 +1043,22 @@ function success(){
   return page('入账结果',result('已经记下',`支出已加入${esc(v.book)}，可以在「每一笔」中修改。`)+metric(esc(v.lastName||'全家便利店'),yuan(v.lastFen||2680),`<small>今天 · ${esc(v.lastAccount||'微信钱包')}</small>`,'center'),btn('查看流水','transactions')+btn('再记一笔','!another','plain'),'','longdock')
 }
 function balance(){
-  return page('可安排金额',metric('11 月剩余可安排',yuan(available()),`<div class="track stack"><span class="blue" style="width:32%"></span><span class="violet" style="width:20%"></span><span class="yellow" style="width:17.68%"></span><span class="orange" style="width:${pendingAmount()/15000}%"></span><span class="green" style="flex:1"></span></div><small>以月收入为起点，先留出固定开支和储蓄。</small>`,'mt')+
-    section('计算明细')+surface(read('月收入','¥15,000.00')+[['固定支出','blue','4,800.00'],['储蓄目标','violet','3,000.00'],['本月消费','yellow',money(monthSpent())],['本月到期的期初欠款','orange',money(pendingAmount())]].map(([n,c,s])=>read(`<i class="dot ${c}"></i> ${n}`,'−¥'+s)).join('')+read('<i class="dot green"></i> 剩余',`<b class="green">${yuan(available())}</b>`))+note('期初欠款只计算本月到期且仍未还清的部分。待确认的凭证暂不计入。'),btn('查看本月流水','transactions'))
+  const [pay,fixed,saving]=demoBooks.get(v.book).baseline
+  const share=n=>pay?100*n/pay:0
+  return page('可安排金额',metric('11 月剩余可安排',yuan(available()),`<div class="track stack"><span class="blue" style="width:${share(fixed)}%"></span><span class="violet" style="width:${share(saving)}%"></span><span class="yellow" style="width:${share(monthSpent())}%"></span><span class="orange" style="width:${share(pendingAmount())}%"></span><span class="green" style="flex:1"></span></div><small>以月收入为起点，先留出固定开支和储蓄。</small>`,'mt')+
+    section('计算明细')+surface(read('月收入',yuan(pay))+[['固定支出','blue',money(fixed)],['储蓄目标','violet',money(saving)],['本月消费','yellow',money(monthSpent())],['本月到期的期初欠款','orange',money(pendingAmount())]].map(([n,c,s])=>read(`<i class="dot ${c}"></i> ${n}`,'−¥'+s)).join('')+read('<i class="dot green"></i> 剩余',`<b class="green">${yuan(available())}</b>`))+note('期初欠款只计算本月到期且仍未还清的部分。待确认的凭证暂不计入。'),btn('查看本月流水','transactions'))
 }
 function books(){
-  return page('切换账本',title('我的账本','每本账的账户、流水和预算各自独立。')+surface([...new Set(['我的账本','我们的小家',v.book])].map((n,i)=>option(esc(n),i===1?'家庭 · 3 人':'个人 · 仅自己可见','book:'+n,n===v.book,badge(i===1?'users':'user-round',i===1?'violet':'orange'))).join(''),'picker')+section('家庭协作')+surface(item('管理家庭成员','family','users','violet','邀请、角色和所有权')),btn('新建账本','intro-book','','plus'))
+  const choices=[...demoBooks].map(([name,data])=>{
+    const family=data.kind==='家庭账本'
+    return option(esc(name),family?'家庭 · '+(data.v.role==='所有者'?'3 人':data.v.role):'个人 · 仅自己可见','book:'+name,data.v===v,badge(family?'users':'user-round',family?'violet':'orange'))
+  })
+  return page('切换账本',title('我的账本','每本账的账户、流水和预算各自独立。')+surface(choices.join(''),'picker')+section('家庭协作')+surface(item('管理家庭成员','family','users','violet','邀请、角色和所有权')),btn('新建账本','intro-book','','plus'))
 }
 function detail(){
-  const [name,cat,fen,time,day,acct,ico]=[...v.added,...records][v.entry]||records[0]
-  const edit=v['ed'+v.entry]||{}
-  return page('流水详情',`<div class="ticket mt"><div class="header">${categoryBadge(ico||cat)}<h2>${esc(name)}</h2><strong>${cat==='收入'?'+':'−'}${yuan(fen)}</strong><small>11 月 ${day} 日 ${time} · 已入账</small></div><div class="tear"></div>`+
-    field('摘要','editName',name)+select('分类','editCategory',cat==='收入'?['收入']:categories,cat)+read(cat==='收入'?'入账账户':'支出账户',esc(acct))+field('备注','editNote',edit.note||'','选填')+'</div>'+btn('移到回收站','@recycle','plain mt red','trash-2')+foot('移除后 30 天内可恢复。','history'),btn('保存修改','!saveEntry'))
+  const [name,cat,fen,time,day,acct,ico,{note:remark,destination}={}]=[...v.added,...records][v.entry]||records[0]
+  return page('流水详情',`<div class="ticket mt"><div class="header">${categoryBadge(ico||cat)}<h2>${esc(name)}</h2><strong>${destination?'':cat==='收入'?'+':'−'}${yuan(fen)}</strong><small>11 月 ${day} 日 ${time} · 已入账</small></div><div class="tear"></div>`+
+    field('摘要','editName',name)+(destination?read('还款对象',esc(destination)):select('分类','editCategory',cat==='收入'?['收入']:categories,cat))+read(cat==='收入'?'入账账户':'支出账户',esc(acct))+field('备注','editNote',remark||'','选填')+'</div>'+btn('移到回收站','@recycle','plain mt red','trash-2')+foot('移除后 30 天内可恢复。','history'),btn('保存修改','!saveEntry'))
 }
 function filter(){
   const filters=['全部','餐饮','交通','居住','待确认','疑似重复']
@@ -1061,13 +1078,15 @@ function occurrence(){
   return page('周期账详情',feature('music-2','网易云音乐','每月 15 日 · 会员续费','violet')+metric(v.occurrence||'等待确认','−¥15.00','', 'center')+surface(read('账户','微信钱包')+read('分类','娱乐')+read('计划时间','11 月 15 日 09:00')+item('周期规则','edit-recurring','','','','每月一次'))+details('记录信息',read('规则编号','R-101')+read('幂等键','R-101-2026-11-15')+read('版本','1')),v.occurrence?btn('返回待确认','pending'):btn('确认入账','!confirm')+btn('跳过本期','!skip','plain'),'','longdock')
 }
 function calendar(){
+  const live=liveRecords()
   const days=Array.from({length:30},(_,i)=>{
     const day=i+1,active=day===v.day
-    const led=day===16||day===22?'orange':records.some(r=>r[4]===day)?'blue':''
+    const due=day===16&&v.hasStatement||day===22&&!v.loanRemoved
+    const led=due?'orange':live.some(({r})=>r[4]===day)?'blue':''
     return button(`${day}${led?`<i class="dot ${led}"></i>`:''}`,'set:day:'+day,active?'active':'',`aria-label="11 月 ${day} 日${led==='orange'?' 还款到期':led?' 有流水':''}"`)
   })
-  const events=liveRecords().filter(x=>x.r[4]===v.day).map(x=>transaction(x,true)).join('')
-  const event=v.day===16?item('招商银行信用卡','statement','credit-card','orange','明天到期',yuan(pendingAmount())):v.day===22?item('助学贷款','loan','graduation-cap','violet','11 月 22 日到期','¥600.00'):events
+  const events=live.filter(x=>x.r[4]===v.day).map(x=>transaction(x,true)).join('')
+  const event=v.day===16&&v.hasStatement?item('招商银行信用卡','statement','credit-card','orange','明天到期',yuan(pendingAmount())):v.day===22&&!v.loanRemoved?item('助学贷款','loan','graduation-cap','violet','11 月 22 日到期','¥600.00'):events
   return page('',flowTop('calendar')+surface(`<div class="between"><b>2026 年 11 月</b>${button('今天','set:day:15','quick')}</div><div class="calendar">${Array.from('日一二三四五六').map(n=>`<small>${n}</small>`).join('')+days.join('')}</div><small class="center"><i class="dot blue"></i> 已入账　<i class="dot orange"></i> 到期还款</small>`,'pad mt')+section(`11 月 ${v.day} 日`)+surface(event||row('当天没有收支记录','','manual',badge('calendar-days','sub'),'<span class="brand">记一笔</span>'),'ledger'),'','transactions')
 }
 function importHome(){
@@ -1091,8 +1110,8 @@ function mapping(){
 }
 
 
-const budgets=[['餐饮',150000],['购物',100000],['交通',60000],['居住',50000],['其他',40000]]
-const goals=[['旅行基金',1200000,720000,'2027-05-01','plane','blue'],['备用金',600000,120000,'2027-07-01','umbrella','orange']]
+let budgets=[['餐饮',150000],['购物',100000],['交通',60000],['居住',50000],['其他',40000]]
+let goals=[['旅行基金',1200000,720000,'2027-05-01','plane','blue'],['备用金',600000,120000,'2027-07-01','umbrella','orange']]
 const withSpent=()=>budgets.map(([name,max])=>[name,max,totalOf(liveRecords().filter(({r})=>r[1]===name))])
 function plans(isBudget){
   const data=isBudget?withSpent():goals
@@ -1150,7 +1169,7 @@ function account(){
     section('统计设置')+surface(setting('计入净资产','关闭后不参与家底汇总','inNet'+idx,true))+note('余额校准和识别别名可在编辑中调整。'))
 }
 function accountEdit(creating=false){
-  const i=v.acct||0,[name,desc,n]=wallets[i]
+  const i=v.acct||0,[name,desc,n]=wallets[i]||[]
   return page(creating?'新增账户':'编辑账户',section('基本信息')+surface(field('账户名称','accName',creating?'':name,'如工资卡')+
     field('机构','bankName',creating?'':v['bank'+i]||name,'选填')+(creating?select('账户类型','accType',['储蓄卡','信用卡','现金','贷款账户']):read('账户类型',desc.split(' · ')[0]))+field('当前余额（元）','accVal',creating?'':String(n/100),'0.00','money'))+note(creating?'填写这个账户现在的可用余额。':'已有流水的账户不能更改类型。校准余额不会改写历史流水。')+
     section('自动识别')+surface(field('账户尾号','tail',creating||!/\d{4}$/.test(desc)?'':desc.slice(-4),'选填，仅 4 位','text','inputmode="numeric" maxlength="4"')+field('识别别名','alias',creating?'':v['aliases'+i]??(i!==0?'':'招行工资卡，日常卡'),'多个名称用逗号隔开'))+note('最多 10 个别名，每个不超过 32 个字。请勿填写完整卡号。')+
@@ -1168,11 +1187,11 @@ function repay(){
 }
 function timeline(){
   return page('资金时间线',title('11 月 – 12 月','已发生的流水和接下来的还款分开显示。')+
-    section('即将到期')+`<div class="timepath">${[['11 月 16 日','招商银行信用卡',yuan(pendingAmount()),'statement'],['11 月 22 日','助学贷款','¥600.00','loan'],['12 月 15 日','网易云音乐','¥15.00','edit-recurring']].map(([d,n,p,t])=>`<div><small>${d}</small>${surface(row(n,'',t,'',cost(p)))}</div>`).join('')}</div>`+
+    section('即将到期')+`<div class="timepath">${[['11 月 16 日','招商银行信用卡',yuan(pendingAmount()),'statement'],['11 月 22 日','助学贷款','¥600.00','loan'],['12 月 15 日','网易云音乐','¥15.00','edit-recurring']].filter(([,,,to])=>to==='statement'?v.hasStatement:to==='loan'?!v.loanRemoved:true).map(([d,n,p,t])=>`<div><small>${d}</small>${surface(row(n,'',t,'',cost(p)))}</div>`).join('')}</div>`+
     section('已发生','收支日历','calendar')+surface(liveRecords().slice(0,3).map(r=>transaction(r)).join(''),'ledger'))
 }
 function loans(){
-  return page('信用卡与贷款',section('信用卡')+surface(item('招商银行','statement','credit-card','red','尾号 4321 · 11 月 16 日到期',yuan(pendingAmount())))+
+  return page('信用卡与贷款',section('信用卡')+(v.hasStatement?surface(item('招商银行','statement','credit-card','red','尾号 4321 · 11 月 16 日到期',yuan(pendingAmount()))):info('目前没有信用卡账单。'))+
     section('贷款')+(v.loanRemoved?info('目前没有贷款。'):surface(item(esc(v.loanTitle||'助学贷款'),'loan','graduation-cap','violet','11 月 22 日到期',yuan(cents(v.principal||'12000')))))+note('这里只记录欠款和还款计划，不会发起银行交易。'),btn('新增贷款','new-loan','','plus'))
 }
 function loan(){
@@ -1198,27 +1217,30 @@ function privacy(){
     section('数据分析')+surface(setting('改进服务分析','','analytics'))+note('仅在同意后收集去标识化的使用情况。关闭后仍可以手动记账和导出数据。')+
     surface(item('明账隐私政策','policy','file-text','blue'),'mt'))
 }
+const familyName=()=>demoBooks.get(v.book).kind==='家庭账本'?v.book:'我们的小家'
 function family(){
-  return page('家庭成员',title('我们的小家','这里只共享家庭账本，个人账本仍然私密。')+
-    surface(row('林然（我）',v.accessTransferred?'编辑者':'所有者','',`<span class="avatar orange">林</span>`,v.accessTransferred?'':`<span class="yellow">${icon('crown')}</span>`)+
-      ['阿岚','小满'].map((name,i)=>v['removed'+name]?'':row(name,v['role'+name]||(i?'查看者':'编辑者'),v.accessTransferred?'':'member',`<span class="avatar ${i?'violet':'blue'}">${name[1]}</span>`,v.accessTransferred?'':icon('ellipsis'))).join(''))+
+  const owner=v.role==='所有者'
+  return page('家庭成员',title(esc(familyName()),'这里只共享家庭账本，个人账本仍然私密。')+
+    surface(row('林然（我）',v.role,'',`<span class="avatar orange">林</span>`,!owner?'':`<span class="yellow">${icon('crown')}</span>`)+
+      ['阿岚','小满'].map((name,i)=>v['removed'+name]?'':row(name,v['role'+name]||(i?'查看者':'编辑者'),!owner?'':'member',`<span class="avatar ${i?'violet':'blue'}">${name[1]}</span>`,!owner?'':icon('ellipsis'))).join(''))+
     section('权限说明')+surface(row('所有者','管理成员、账本归属和完整数据导出','',badge('crown','yellow','sq'))+row('编辑者','新增、核对及修改家庭流水','',badge('pen-line','blue','sq'))+row('查看者','查看周刊、报表和家庭家底','',badge('eye','violet','sq')))+
-    btn('退出家庭账本','@leave','plain red mt'),v.accessTransferred?'':btn('邀请家人','invite','','user-round-plus'))
+    btn('退出家庭账本','@leave','plain red mt'),!owner?'':btn('邀请家人','invite','','user-round-plus'))
 }
 function invite(){
   return page('邀请家人',feature('users','邀请加入我们的小家','将邀请码发给家人，7 天内有效。','violet')+
     surface(`<small>家庭账本邀请码</small><div class="token">MZ · 728 413</div><div class="tear"></div><small>有效期至 11 月 22 日 19:30</small>`,'pad center')+info('仅分享给你信任的人。加入后，对方可按角色查看家庭账本内容。'),btn('复制示例邀请码','!copy','','copy')+btn('查看受邀方页面','accept','plain'),'','longdock')
 }
 function member(){
-  return page('成员权限',feature('user-round',v.memberName||'阿岚','我们的小家 · '+v.access,'blue')+
+  return page('成员权限',feature('user-round',v.memberName||'阿岚',esc(familyName())+' · '+v.access,'blue')+
     section('访问权限')+surface(option('编辑者','可以记录和修改家庭流水','pick:access:编辑者',v.access==='编辑者')+option('查看者','只能查看家庭账本','pick:access:查看者',v.access==='查看者'))+
     section('管理成员')+surface(item('转移账本所有权','@transfer','crown','yellow')+item('移除成员','@removeMember','user-round-minus','red')),btn('保存权限','!member'))
 }
-function exportData(blocked=false){
-  const full=blocked||v.scope==='完整账本'
+function exportData(denied=false){
+  const full=denied||v.scope==='完整账本'
+  const blocked=full&&(denied||v.role!=='所有者')
   return page('导出数据',feature('file-archive','选择导出范围','文件将打包为 ZIP，仅可下载一次。','blue')+
     surface(option('个人资料','显示名称、个人资料和隐私偏好','pick:scope:个人资料',!full,badge('user-round','blue'))+option('完整账本','账户、分类、流水、预算、目标、账单与贷款','pick:scope:完整账本',full,badge('book-open')),'picker')+
-    (full?surface(read('当前账本',blocked?'我们的小家':esc(v.book))+read('你的角色',blocked?'查看者':'所有者')):'')+
+    (full?surface(read('当前账本',denied?'我们的小家':esc(v.book))+read('你的角色',denied?'查看者':v.role)):'')+
     (blocked?info('只有账本所有者可以导出完整账本。你仍然可以导出自己的个人资料。',true):note('导出文件含有个人财务信息，请妥善保存。')),btn(blocked?'改为导出个人资料':'创建导出任务',blocked?'!profile':'export-ready'))
 }
 function rulePage(time){
@@ -1408,11 +1430,39 @@ function inspect(id,scroll=0){
   $('.catalog .on').scrollIntoView({block:'nearest'})
   $('.screen').scrollTop=scroll
 }
+// 在同一次预览中按账本保留流水、账户、计划和操作状态。
+const defaults=structuredClone({v,wallets,records,budgets,goals,accounts,categories})
+const demoBooks=new Map()
+function addBook(name,kind,setup=initial){
+  const data=structuredClone(defaults)
+  data.kind=kind
+  data.baseline=[setup.income,setup.fixed,setup.saving].map(cents)
+  Object.assign(data.v,{book:name,name,kind})
+  demoBooks.set(name,data)
+  return data
+}
+function switchBook(name){
+  const hidden=v.private
+  ;({v,wallets,records,budgets,goals,accounts,categories}=demoBooks.get(name))
+  v.private=hidden
+  stack=[]
+}
+function resetDemo(id){
+  demoBooks.clear()
+  addBook('我的账本','个人账本')
+  const family=addBook('我们的小家','家庭账本')
+  family.records=family.records.slice(0,2)
+  family.v.added.push(['家庭聚餐','餐饮',24800,'19:00',15,'微信钱包'])
+  switchBook(['family','member','invite','export-denied'].includes(id)?'我们的小家':'我的账本')
+  v.private=false
+  if(id==='export-denied'){v.role='查看者';v.scope='完整账本'}
+}
 grain()
 document.body.insertAdjacentHTML('afterbegin',definitions())
 document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'
 addEventListener('resize',resize)
 const start=location.hash.slice(1)
+resetDemo(start)
 if(Object.hasOwn(all,start))inspect(start)
 else if(innerWidth<=520&&!start)inspect('today')
 else gallery(/^board-\d+$/.test(start)&&groups[Number(start.slice(6))]?Number(start.slice(6)):0)
@@ -1502,12 +1552,12 @@ function modal(kind){
     case 'ledger':return panel('流水管理',surface(item('导入账单','import','file-up','blue')+item('回收站','recycle','trash-2','orange','','保留 30 天')))
     case 'album':return panel('选择凭证',intro('一次最多选择 9 张，预览使用示例截图。')+surface(item('提交 3 张示例截图','running','images','blue')+item('核对单张示例','review','image','orange')))
     case 'camera':return panel('拍摄小票',intro('只在拍照时请求相机权限。')+btn('使用示例小票','review')+btn('暂不授权','permission','plain'))
-    case 'file':return panel('从微信聊天选择',intro('预览使用演示账单，不读取本地文件。')+surface(item('微信账单 · 2026-11.xlsx','file','file-spreadsheet','green','34 KB')))
+    case 'file':return panel('从微信聊天选择',intro('预览使用演示账单，不读取本地文件。')+surface(item('微信账单 · 2026-11.xlsx','!chooseFile','file-spreadsheet','green','34 KB')))
     case 'category':return panel('新增分类',surface(field('分类名称','newCategory','','例如，加油','text','maxlength="12"'))+btn('添加并选中','!category'))
     case 'subscribe':return panel('微信订阅授权',intro('仅为已开启的提醒请求订阅。预览不会发送微信通知。')+surface(item('仅本次允许','authorize:已授权一次','bell','orange')+item('持续允许','authorize:已持续授权','calendar-days','blue'))+btn('暂不授权','close','plain'))
     case 'retention':return panel('识别原图留存',surface(['识别完成后删除','保留 30 天'].map(n=>option(n,'','pick:retention:'+n,v.retention===n)).join(''))+note('原图删除后不可恢复。'))
     case 'deleteInfo':return panel('账户注销说明',intro('当前暂未开放账户注销。你可以先导出自己的资料。')+btn('导出个人资料','!profile')+btn('知道了','close','plain'))
-    case 'leave':return v.accessTransferred?confirm('退出家庭账本？','退出后无法再查看这本家庭账。个人账本不受影响。','确认退出','!leave'):panel('先转移所有权',intro('你是当前账本的所有者。选择其他家庭成员接管账本后才可以退出。')+btn('管理成员','member')+btn('取消','close','plain'))
+    case 'leave':return v.role!=='所有者'?confirm('退出家庭账本？','退出后无法再查看这本家庭账。个人账本不受影响。','确认退出','!leave'):panel('先转移所有权',intro('你是当前账本的所有者。选择其他家庭成员接管账本后才可以退出。')+btn('管理成员','member')+btn('取消','close','plain'))
     case 'recycle':return confirm('移到回收站？','本笔不再计入账本，30 天内可在回收站恢复。','移到回收站','!delete')
     case 'cancelImport':return confirm('取消导入？','已选择的草稿不会写入账本。','确认取消','import-cancelled')
     case 'cancelTask':return confirm('取消本次识别？','本次凭证不会入账，其他任务不受影响。','确认取消','cancelled')
@@ -1518,16 +1568,9 @@ function modal(kind){
     case 'deleteRule':return confirm('删除这条规则？','只会停止后续匹配，已有流水不变。','删除规则','!deleteRule')
   }
 }
-const defaults=structuredClone({initial,wallets,records,budgets,goals,accounts,categories})
-function resetDemo(){
-  const d=structuredClone(defaults)
-  v=d.initial
-  for(const [list,key] of [[wallets,'wallets'],[records,'records'],[budgets,'budgets'],[goals,'goals'],[accounts,'accounts'],[categories,'categories']])list.splice(0,list.length,...d[key])
-  stack=[]
-}
 function refresh(){inspect(current,$('.screen').scrollTop)}
 function openBoard(id){
-  resetDemo()
+  resetDemo(id)
   if(id==='member')v.memberName='阿岚'
   inspect(id)
   updateHash(id)
@@ -1535,6 +1578,9 @@ function openBoard(id){
 function updateHash(id){history.replaceState(null,'','#'+id)}
 function go(id,reverse=false,scroll=0){
   if(!all[id])return
+  if(id==='export-ready'&&v.scope==='完整账本'&&v.role!=='所有者')return toast('只有账本所有者可以导出完整账本',true)
+  if(id==='family'&&v.book!==familyName())switchBook(familyName())
+  if(id==='manual'&&!accounts.length)id='no-account'
   const home=tabInfo.some(([tab])=>id===tab)
   if(id===current){$('.screen').scrollTop=0;return}
   if(home)stack=[]
@@ -1542,7 +1588,7 @@ function go(id,reverse=false,scroll=0){
   if(id==='detail'&&!reverse){delete v.editName;delete v.editCategory;delete v.editNote}
   if(id==='filter')v.tempFilter=v.filter
   if(id==='export')v.downloaded=false
-  if(id==='success')stack=[]
+  if(id==='success'||id==='import-done')stack=[]
   if(['new-rule','new-recurring','edit-recurring','edit-rule'].includes(id)&&!reverse){
     for(const k of ['ruleName','ruleAccount','ruleCat','ruleSum','priority','frequency','activeRule','begins','ends','weekday','dayOfMonth','time'])delete v[k]
     if(id.startsWith('new'))v.ruleIndex=0
@@ -1581,8 +1627,8 @@ function invalid(k,text){
   }
   toast(text,true)
 }
-function addExpense(name,cat,fen,account,day=15){
-  v.added.unshift([name,cat,fen,'19:30',day,account])
+function addEntry(name,cat,fen,account,day=15,destination=''){
+  v.added.unshift([name,cat,fen,'19:30',day,account,'',{destination}])
   v.removed=v.removed.map(i=>i+1)
   v.lastName=name;v.lastAccount=account;v.lastFen=fen
 }
@@ -1594,7 +1640,26 @@ function actionFor(cmd){
       for(const k of ['income','fixed','saving'])if(getVal(k)&&!valid(k,true))return invalid(k,'请填写有效金额，最多两位小数')
       return go('intro-book')
     case 'book':return v.name.trim()?go('intro-accounts'):invalid('name','给账本起个名字')
-    case 'createBook':v.book=v.name;return done('empty','账本已创建')
+    case 'createBook':{
+      const base=v.name.trim()
+      let name=base
+      for(let n=2;demoBooks.has(name);n++)name=base+'（'+n+'）'
+      const book=addBook(name,v.kind,v)
+      const choices=setupAccounts()
+      book.wallets=v.selected.map((index,i)=>{
+        const {wallet,bank,alias}=choices[index]
+        book.v['bank'+i]=bank||wallet[0]
+        book.v['aliases'+i]=alias||''
+        return wallet
+      })
+      book.accounts=book.wallets.map(w=>w[0])
+      book.records=[];book.budgets=[];book.goals=[]
+      Object.assign(book.v,{account:book.accounts[0]||'',income:v.income,fixed:v.fixed,saving:v.saving,week:v.week,due:v.due,
+        hasStatement:false,paid:0,loanRemoved:true,uploads:0,reviewed:true,omitted:true})
+      v.selected=[];v.extraAccounts=[]
+      switchBook(name)
+      return done('empty','账本已创建')
+    }
     case 'hide':return change('private',!v.private)
     case 'resetFilter':v.filter=v.tempFilter='全部';return current==='filter'?go('transactions'):refresh()
     case 'applyFilter':
@@ -1607,8 +1672,9 @@ function actionFor(cmd){
     case 'saveEntry':{
       if(!getVal('editName'))return invalid('editName','请填写摘要')
       const row=[...v.added,...records][v.entry]
-      row[0]=getVal('editName');row[1]=getVal('editCategory')
-      v['ed'+v.entry]={note:getVal('editNote')}
+      row[0]=getVal('editName')
+      if(!row[7]?.destination)row[1]=getVal('editCategory')
+      row[7]={...row[7],note:getVal('editNote')}
       return done('transactions','流水已更新')
     }
     case 'version':v.entry=0;records[0][0]='工作午餐';return go('detail')
@@ -1616,7 +1682,7 @@ function actionFor(cmd){
     case 'post':
       if(!valid('manual'))return invalid('manual','请填写大于 0 的支出金额')
       if(!getVal('merchant'))return invalid('merchant','请填写商户或用途')
-      addExpense(v.merchant,v.category,cents(v.manual),v.account)
+      addEntry(v.merchant,v.category,cents(v.manual),v.account)
       v.manual=v.merchant=''
       return go('success')
     case 'category':{
@@ -1633,26 +1699,40 @@ function actionFor(cmd){
     case 'review':
       if(!valid('draftSum'))return invalid('draftSum','请填写有效金额')
       if(!getVal('draftName'))return invalid('draftName','请填写商户或用途')
-      addExpense(getVal('draftName'),getVal('draftCategory'),cents(getVal('draftSum')),getVal('draftAccount'))
+      addEntry(getVal('draftName'),getVal('draftCategory'),cents(getVal('draftSum')),getVal('draftAccount'))
       v.reviewed=true;v.uploads=Math.max(0,v.uploads-1);return go('success')
     case 'draftpay':case 'repay':{
       const key=cmd==='repay'?'repay':'draftRepay'
-      if(!valid(key)||cents(getVal(key))>pendingAmount())return invalid(key,'请输入不超过剩余应还的金额')
-      v.paid+=cents(getVal(key));v.repay=String(pendingAmount()/100)
+      if(!valid(key))return invalid(key,'请输入有效的还款金额')
+      const amount=cents(getVal(key))
+      if(cmd==='draftpay'&&(getVal('draftDst')!=='招行信用卡'||getVal('draftBill')!=='11 月账单')){
+        const target=getVal('draftDst')
+        addEntry(getVal('draftPay')||target+'还款','还款',amount,getVal('draftSrc'),15,target)
+        v.filter='全部'
+        return done('transactions','已记录还款，未关联信用卡账单')
+      }
+      if(amount>pendingAmount())return invalid(key,'请输入不超过剩余应还的金额')
+      v.paid+=amount;v.repay=String(pendingAmount()/100)
       return done('statement','已记录还款，没有发起扣款')
     }
     case 'full':return change('repay',(pendingAmount()/100).toFixed(2))
     case 'omit':case 'duplicate':
       v.omitted=true;v.uploads=Math.max(0,v.uploads-1)
       if(cmd==='omit')return done('inbox','已跳过，原流水已保留')
-      addExpense('盒马鲜生','餐饮',6860,'微信钱包');return go('success')
+      addEntry('盒马鲜生','餐饮',6860,'微信钱包');return go('success')
     case 'skip':case 'confirm':
       v.occurrence=cmd==='skip'?'已跳过':'已入账'
-      if(cmd==='confirm')addExpense('网易云音乐','娱乐',1500,'微信钱包')
+      if(cmd==='confirm')addEntry('网易云音乐','娱乐',1500,'微信钱包')
       refresh();return toast(v.occurrence)
+    case 'chooseFile':
+      v.imported=false
+      v.skip=[...initial.skip]
+      return go('file')
     case 'mapping':return done('import-review','已重新应用列名映射')
     case 'import':
-      importLines.forEach(([n,c,f],i)=>{if(!v.skip.includes(i))addExpense(n,c,f,v.importAccount||'微信钱包',12)})
+      if(v.imported||current!=='import-review'||v.skip.length===importLines.length)return
+      v.imported=true
+      importLines.forEach(([n,c,f],i)=>{if(!v.skip.includes(i))addEntry(n,c,f,v.importAccount||'微信钱包',12)})
       return go('import-done')
     case 'action':return getVal('action')?done('weekly','下周行动已更新'):invalid('action','请写下下周行动')
     case 'budget':{
@@ -1678,12 +1758,18 @@ function actionFor(cmd){
       if(getVal('tail')&&!/^\d{4}$/.test(getVal('tail')))return invalid('tail','请填写四位数字')
       const i=current==='add-account'?wallets.length:(v.acct||0),old=wallets[i]
       const n=getVal('accName'),tail=getVal('tail')
-      wallets[i]=[n,(v.accType||old?.[1].split(' · ')[0]||'现金')+(tail?' · '+tail:''),cents(getVal('accVal')),old?.[3]||'#2b76db',old?.[4]||'wallet']
+      const type=old?old[1].split(' · ')[0]:getVal('accType')
+      const wallet=[n,type+(tail?' · '+tail:''),cents(getVal('accVal')),old?.[3]||'#2b76db',old?.[4]||'wallet']
+      if(stack.at(-1)?.[0]==='intro-accounts'){
+        v.selected.push(setupAccounts().length)
+        v.extraAccounts.push({wallet,bank:getVal('bankName'),alias:getVal('alias')})
+        back();return toast('已选中'+n)
+      }
+      wallets[i]=wallet
       v['bank'+i]=getVal('bankName')||n
       v['aliases'+i]=getVal('alias')
       if(!accounts.includes(n))accounts.push(n)
       v.acct=i
-      if(stack.at(-1)?.[0]==='intro-accounts')v.selected.push(accounts.indexOf(n))
       if(stack.at(-1)?.[0]==='no-account'){v.account=n;return done('manual','账户已添加')}
       if(stack.length){back();return toast('账户已保存')}
       return done('assets','账户已保存')
@@ -1718,14 +1804,19 @@ function actionFor(cmd){
       return done(time?'rules-time':'rules',cmd==='rule'?'规则已保存':'规则已删除')
     }
     case 'member':v['role'+(v.memberName||'阿岚')]=v.access;return done('family','成员权限已保存')
-    case 'transfer':v['role'+(v.memberName||'阿岚')]='所有者';v.accessTransferred=true;return done('family','所有权已转移')
+    case 'transfer':
+      v['role'+(v.memberName||'阿岚')]='所有者'
+      v.role='编辑者'
+      if(stack.at(-1)?.[0]==='family')back()
+      else go('family',true)
+      return toast('所有权已转移')
     case 'removeMember':v['removed'+(v.memberName||'阿岚')]=true;return done('family','已移除成员')
-    case 'leave':v.book='我的账本';return done('today','已退出家庭账本')
+    case 'leave':switchBook('我的账本');return done('today','已退出家庭账本')
     case 'copy':
       if(!navigator.clipboard)return toast('预览码 MZ · 728 413')
       return navigator.clipboard.writeText('MZ728413').then(()=>toast('演示码已复制'),()=>toast('预览码 MZ · 728 413'))
-    case 'accept':v.book='我们的小家';return done('today','已加入家庭账本')
-    case 'profile':v.scope='个人资料';return go('export')
+    case 'accept':switchBook('我们的小家');v.role='编辑者';v['role阿岚']='所有者';return done('today','已加入家庭账本')
+    case 'profile':v.scope='个人资料';return current==='export'?refresh():go('export')
     case 'download':return change('downloaded',true,'下载完成 · 仅为演示')
     case 'debug':return toast('预览模式不会连接真实服务')
   }
@@ -1778,7 +1869,7 @@ function interact(to,el){
       if(arg==='scope'&&current==='export-denied'&&value==='个人资料')return actionFor('profile')
       return change(arg,to.slice(code.length+arg.length+2))
     case 'authorize':return change('authorized',arg,'已更新订阅偏好 · 演示')
-    case 'book':v.book=to.slice(5);return done('today','已切换至'+v.book)
+    case 'book':switchBook(to.slice(5));return done('today','已切换至'+v.book)
     case 'restore':
       if(isNaN(+arg)){v.recovered.push(arg);records.push(arg==='a'?['社区便利店','购物',1980,'18:10',13,'微信钱包']:['共享单车','交通',300,'11:58',10,'微信钱包'])}
       else v.removed=v.removed.filter(i=>i!==Number(arg))
@@ -1818,6 +1909,10 @@ app.addEventListener('input',e=>{
 app.addEventListener('change',e=>{
   const key=e.target.dataset.key
   if(key)v[key]=e.target.value
+  if(key==='draftDst'){
+    v.draftBill='不关联'
+    refresh()
+  }
   if(key==='frequency')refresh()
 })
 app.addEventListener('scroll',e=>{
