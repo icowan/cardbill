@@ -197,9 +197,16 @@ func (r *repository) listEvents(ctx context.Context, bookID uint, from, to time.
 		}
 	}
 
+	// Prefer the live transaction when both event types are requested.
+	// Repayment-only filters still expose the original repayment event.
+	includeTransactions := filter.includes(Event{Type: EventTransaction, Actual: true})
 	var repayments []model.FinanceStatementRepayment
 	if err := r.db.WithContext(ctx).
 		Where("book_id=? AND occurred_at>=? AND occurred_at<?", bookID, from.UTC(), to.UTC()).
+		Where(`NOT EXISTS (SELECT 1 FROM finance_repayment_links l
+ JOIN finance_transactions t ON t.id=l.transaction_id AND t.book_id=l.book_id
+ WHERE l.book_id=finance_statement_repayments.book_id AND l.statement_repayment_id=finance_statement_repayments.id
+ AND (? OR t.deleted_at IS NOT NULL))`, includeTransactions).
 		Order("occurred_at, public_id").Find(&repayments).Error; err != nil {
 		return nil, err
 	}

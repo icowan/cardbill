@@ -1,12 +1,17 @@
-import type { Account, CreditCardStatement, Liability, TimelineEvent, TransactionKind } from '../../../core/types'
-import { formatMoney, formatShortDate } from '../../../utils/format'
+import type { Account, TimelineEvent, TransactionKind } from '../../../core/types'
+import { accountRow, loanRow, statementRow } from '../../../pages/assets/balances'
+import { ledgerScope, canWrite, ledgerTime, openLedger } from '../../../pages/transactions/ledger'
+import { formatMoney, parseAmountFen, newSubmission } from '../../../utils/format'
 
 const app = getApp<IAppOption>()
-const titles: Record<string, string> = { account: '账户详情', 'account-edit': '账户编辑', statement: '信用卡账单', timeline: '资金时间线', loan: '贷款详情', 'loan-edit': '贷款管理' }
+const titles: Record<string, string> = { account: '账户详情', 'account-edit': '编辑账户', repay:'记录还款', liabilities:'信用卡与贷款', statement: '信用卡账单', timeline: '资金时间线', loan: '贷款详情', 'loan-edit': '编辑贷款' }
 const eventTypeNames: Record<string, string> = { transaction: '流水', recurring_occurrence: '周期账', credit_card_statement: '信用卡账单', credit_card_repayment: '信用卡还款', liability: '贷款还款' }
 const transactionKindNames: Record<TransactionKind, string> = { expense: '支出', income: '收入', transfer: '转账', repayment: '还款', refund: '退款' }
 
-type LiabilityRow = Liability & { balanceText: string; paymentText: string; dueText: string }
+function signedFen(value:string) {
+  const n=parseAmountFen(value.replace(/^-/, ''))
+  return n===null ? null : value.startsWith('-') ? -n : n
+}
 type TimelineRow = TimelineEvent & { amountText: string; amountPrefix: string; typeText: string; statusText: string; timingText: string; tone: string }
 type TimelineGroup = { date: string; dateText: string; weekdayText: string; items: TimelineRow[] }
 const eventStatusNames: Record<string, string> = { confirmed: '已确认', pending: '待确认', duplicate: '疑似重复', open: '待还', partial: '部分已还', paid: '已还清', overdue: '已逾期', skipped: '已跳过' }
@@ -27,9 +32,9 @@ function isValidDueAt(value: string): boolean {
 }
 
 function timelineWindow(): { from: string; to: string } {
-  const now = new Date()
+  const now = new Date(ledgerTime().slice(0,10)+'T12:00:00')
   const from = new Date(now.getFullYear(), now.getMonth(), 1)
-  const to = new Date(now.getFullYear(), now.getMonth() + 2, 1)
+  const to = new Date(now.getFullYear(), now.getMonth() + 2, 0)
   return { from: localDateInput(from), to: localDateInput(to) }
 }
 
@@ -61,20 +66,14 @@ Page({
     id: '',
     loading: true,
     error: '',
-    account: null as Account | null,
-    statement: null as CreditCardStatement | null,
-    liability: null as Liability | null,
-    balanceText: '',
-    remainingText: '',
-    paidText: '',
-    dueText: '',
-    repayAmount: '',
-    accounts: [] as Account[],
-    liabilities: [] as LiabilityRow[],
+    account: null as ReturnType<typeof accountRow> | null,
+    statement: null as ReturnType<typeof statementRow> | null,
+    liability: null as ReturnType<typeof loanRow> | null,
+    bookId:'',writable:false,hiddenAmount:false,canOpenTimeline:false,periodLabel:'',
+    sources:[] as Account[],sourceOptions:[] as string[],sourceIndex:-1,repayAmount:'',repayError:'',previewText:'',blocked:'',
+    cardLastFour:'',paidText:'',totalText:'',progress:0,statements:[] as ReturnType<typeof statementRow>[],liabilities:[] as ReturnType<typeof loanRow>[],
     timelineItems: [] as TimelineRow[],
     timelineGroups: [] as TimelineGroup[],
-    timelineActualCount: 0,
-    timelineScheduledCount: 0,
     accountName: '',
     accountInstitution: '',
     accountBalance: '',
@@ -87,7 +86,6 @@ Page({
     savingAccount: false,
     savingRepay: false,
     savingAccountRule: false,
-    loanEditorOpen: false,
     editingLiabilityId: '',
     loanName: '',
     loanBalance: '',
@@ -96,59 +94,124 @@ Page({
     savingLiability: false,
     deletingLiabilityId: '',
   },
-  onLoad(query: Record<string, string>) {
-    const view = query.view ?? 'account'
-    this.setData({ view, id: query.id ?? '', title: titles[view] ?? '家底详情' })
+  onLoad(query: Record<string,string>) {
+    const view=query.view||'account'
+    const id=query.id||''
+    const title=view==='account-edit' && !id ? '新增账户' : view==='loan-edit' && !id ? '新增贷款' : titles[view]||'账户'
+    this.setData({view,id,title})
     void this.load()
   },
-  onShow() { if (this.data.view === 'account' && this.data.id && !this.data.loading) { this.setData({ loading: true }); void this.load() } },
-  async load() {
-    const gateway = app.globalData.gateway
-    if (!gateway) return
-    if (this.data.view === 'account-edit') {
-      if (!this.data.id) { this.setData({ loading: false, accountTypeEditable: true, accountIncludeInNetWorth: true }); return }
-      const result = await gateway.accounts.list()
-      if (!result.ok) { this.setData({ loading: false, error: result.message }); return }
-      const account = result.data.find(item => item.id === this.data.id)
-      if (!account) { this.setData({ loading: false, error: '账户不存在' }); return }
-      const accountTypeIndex = Math.max(0, this.data.accountTypes.findIndex(item => item.value === account.type))
-      this.setData({ loading: false, account, accountName: account.name, accountInstitution: account.institution, accountBalance: (account.balanceFen / 100).toFixed(2), accountLastFour: account.lastFour || '', accountAliases: (account.recognitionAliases || []).join('，'), accountIncludeInNetWorth: account.includeInNetWorth !== false, accountTypeEditable: account.typeEditable !== false, accountTypeIndex })
-      return
-    }
-    if (this.data.view === 'timeline') {
-      let capabilities = app.globalData.store?.capabilities
-      if (!capabilities) {
-        const capabilityResult = await gateway.capabilities.get()
-        capabilities = capabilityResult.ok ? capabilityResult.data : null
-      }
-      if (!capabilities || !capabilities.timeline) { this.setData({ loading: false, error: '资金时间线暂不可用，请稍后再试' }); return }
-      const result = await gateway.timeline.list(timelineWindow())
-      if (!result.ok) { this.setData({ loading: false, error: result.message }); return }
-      this.setData({ loading: false, error: '', timelineItems: result.data.items.map(timelineRow), timelineGroups: groupTimeline(result.data.items), timelineActualCount: result.data.items.filter(item => item.actual).length, timelineScheduledCount: result.data.items.filter(item => item.scheduled).length })
-      return
-    }
-    if (this.data.view === 'statement') {
-      const statements = await gateway.creditCards.statements()
-      if (!statements.ok) { this.setData({ loading: false, error: statements.message }); return }
-      const statement = statements.data.find(item => item.id === this.data.id) ?? statements.data[0]
-      if (!statement) { this.setData({ loading: false }); return }
-      this.setData({ loading: false, statement, remainingText: formatMoney(statement.totalFen - statement.paidFen), paidText: formatMoney(statement.paidFen), dueText: formatShortDate(statement.dueAt) })
-      return
-    }
-    if (this.data.view.startsWith('loan')) {
-      const result = await gateway.liabilities.list()
-      if (!result.ok) { this.setData({ loading: false, error: result.message }); return }
-      const liability = result.data.find(item => item.id === this.data.id) ?? result.data[0]
-      this.setData({ loading: false, liabilities: result.data.map(item => ({ ...item, balanceText: formatMoney(item.balanceFen), paymentText: formatMoney(item.monthlyPaymentFen), dueText: formatShortDate(item.nextDueAt) })), liability: liability ?? null, balanceText: liability ? formatMoney(liability.balanceFen) : '' })
-      return
-    }
-    const result = await gateway.accounts.list()
-    if (!result.ok) { this.setData({ loading: false, error: result.message }); return }
-    const account = result.data.find(item => item.id === this.data.id) ?? result.data[0]
-    this.setData({ loading: false, accounts: result.data, account: account ?? null, balanceText: account ? formatMoney(account.balanceFen) : '' })
+  scope:'',
+  sequence:0,
+  submission:null as null | {fingerprint:string;key:string;occurredAt:string},
+  onUnload() { ++this.sequence; this.scope='closed' },
+  onShow() {
+    if (this.data.bookId && !this.valid()) { this.setData({loading:false,error:'账本已切换，请返回家底'}); return }
+    if (!this.data.loading && this.data.view==='repay' && !this.data.error && !this.data.sources.length) { void this.load(); return }
+    if (!this.data.loading && !['loan-edit','account-edit','repay'].includes(this.data.view)) void this.load()
   },
-  retry() { this.setData({ loading: true, error: '' }); void this.load() },
-  inputRepayment(event: WechatMiniprogram.Input) { this.setData({ repayAmount: event.detail.value }) },
+  valid(seq?:number) {
+    return this.scope===ledgerScope() && (seq===undefined || seq===this.sequence) && !!this.data.bookId && app.globalData.store?.currentBookId===this.data.bookId
+  },
+  editable() { return this.valid() && this.data.writable && canWrite() && !this.data.loading && !this.data.error },
+  async load() {
+    const seq=++this.sequence
+    if (!app.globalData.store?.ready) await app.globalData.runtimeReady
+    const {gateway,store}=app.globalData
+    if (!this.scope) this.scope=ledgerScope()
+    const bookId=store?.currentBookId
+    if (this.scope!==ledgerScope() || !gateway || !bookId || (this.data.bookId && bookId!==this.data.bookId)) {
+      this.setData({loading:false,error:'请先返回家底选择账本'}); return
+    }
+    if (seq!==this.sequence) return
+    const {id,view}=this.data
+    const writable=canWrite()
+    const capabilities=store.capabilities
+    this.setData({loading:true,error:'',bookId,writable,hiddenAmount:!!store.amountsHidden,canOpenTimeline:!!capabilities?.timeline})
+    if (!writable && ['account-edit','loan-edit','repay'].includes(view)) { this.setData({loading:false,error:'当前账本仅可查看'}); return }
+    if (view==='timeline') {
+      if (!capabilities?.timeline) { this.setData({loading:false,error:'资金时间线暂不可用，请稍后再试'}); return }
+      const period=timelineWindow()
+      const result=await gateway.timeline.list(period)
+      if (!this.valid(seq)) return
+      if (!result.ok) { this.setData({loading:false,error:result.message}); return }
+      const events=result.data.items
+      this.setData({loading:false,periodLabel:Number(period.from.slice(5,7))+' 月 – '+(Number(period.from.slice(5,7))%12+1)+' 月',
+        timelineGroups:groupTimeline(events.filter(e=>e.scheduled && !e.actual)),
+        timelineItems:events.filter(e=>e.actual || !e.scheduled).map(timelineRow).reverse()})
+      return
+    }
+    if (view==='loan-edit' && !id || view==='account-edit' && !id) { this.setData({loading:false}); return }
+    if (view==='loan' || view==='loan-edit' || view==='liabilities') {
+      const result=await gateway.liabilities.list()
+      if (!this.valid(seq)) return
+      if (!result.ok) { this.setData({loading:false,error:result.message}); return }
+      const liabilities=result.data.map(loanRow)
+      if (view!=='liabilities') {
+        const liability=liabilities.find(item=>item.id===id)
+        if (!liability) { this.setData({loading:false,error:'贷款不存在'}); return }
+        this.setData({loading:false,liability,editingLiabilityId:id,loanName:liability.name,
+          loanBalance:(liability.balanceFen/100).toFixed(2),loanPayment:(liability.monthlyPaymentFen/100).toFixed(2),loanDueAt:liability.date})
+        return
+      }
+      this.setData({liabilities})
+    }
+    const accounts=await gateway.accounts.list()
+    if (!this.valid(seq)) return
+    if (!accounts.ok) { this.setData({loading:false,error:accounts.message}); return }
+    if (view==='statement' || view==='repay' || view==='liabilities') {
+      const statements=await gateway.creditCards.statements()
+      if (!this.valid(seq)) return
+      if (!statements.ok) { this.setData({loading:false,error:statements.message}); return }
+      const rows=statements.data.map(item=>statementRow(item,accounts.data))
+      if (view==='liabilities') { this.setData({loading:false,statements:rows}); return }
+      const statement=rows.find(item=>item.id===id)
+      if (!statement) { this.setData({loading:false,error:'账单不存在，请返回家底重新选择'}); return }
+      const card=accounts.data.find(a=>a.id===statement.cardId)
+      const sources=accounts.data.filter(a=>(a.type==='cash'||a.type==='debit') && a.id!==statement.cardId)
+      const sourceIndex=sources.length===1?0:-1
+      const blocked=!card || card.type!=='credit' ? '账单对应的信用卡账户不存在' : !capabilities?.repayment?.sourceSelection || !statement.version ? '当前服务暂不支持指定来源账户，无法记录还款。'
+        : statement.status==='paid' || statement.paidFen>=statement.totalFen ? '本期已还清' : !sources.length ? '请先添加现金或储蓄卡账户。' : ''
+      this.setData({loading:false,statement,cardLastFour:card?.lastFour||'',sources,sourceIndex,
+        sourceOptions:sources.map((a,i)=>(i+1)+' · '+a.name+(a.lastFour?' · '+a.lastFour:'')),blocked,
+        progress:statement.totalFen ? Math.round(statement.paidFen*100/statement.totalFen) : 0,
+        totalText:formatMoney(statement.totalFen),paidText:formatMoney(statement.paidFen),previewText:statement.remainingText})
+      if (this.data.repayAmount) this.preview(this.data.repayAmount)
+      return
+    }
+    const account=accounts.data.find(item=>item.id===id)
+    if (!account) { this.setData({loading:false,error:'账户不存在'}); return }
+    this.setData({loading:false,account:accountRow(account),accountName:account.name,accountInstitution:account.institution,
+      accountBalance:(account.balanceFen/100).toFixed(2),accountLastFour:account.lastFour||'',accountAliases:(account.recognitionAliases||[]).join('，'),
+      accountIncludeInNetWorth:account.includeInNetWorth!==false,accountTypeEditable:account.typeEditable!==false,
+      accountTypeIndex:this.data.accountTypes.findIndex(item=>item.value===account.type)})
+  },
+  addSource() { wx.navigateTo({url:'/flows/pages/account/index?view=account-edit'}) },
+  openView(event:WechatMiniprogram.BaseEvent) {
+    const {view,id}=event.currentTarget.dataset
+    wx.navigateTo({url:'/flows/pages/account/index?view='+view+(id?'&id='+encodeURIComponent(id):'')})
+  },
+  openCalendar() { openLedger(this.data.bookId,'calendar') },
+  openEvent(event:WechatMiniprogram.BaseEvent) {
+    const {type,id}=event.currentTarget.dataset
+    const route:Record<string,string>={transaction:'record/index?',recurring_occurrence:'occurrence/index?',credit_card_statement:'account/index?view=statement&',liability:'account/index?view=loan&'}
+    if (route[type]) wx.navigateTo({url:'/flows/pages/'+route[type]+'id='+encodeURIComponent(id)})
+  },
+  retry() { void this.load() },
+  inputRepayment(event:WechatMiniprogram.Input) { this.preview(event.detail.value) },
+  repayAll() {
+    const s=this.data.statement
+    if (s) this.preview(((s.totalFen-s.paidFen)/100).toFixed(2))
+  },
+  preview(repayAmount:string) {
+    const s=this.data.statement
+    const amount=parseAmountFen(repayAmount)
+    if (!s || this.data.savingRepay) return
+    const remaining=s.totalFen-s.paidFen
+    this.setData({repayAmount,previewText:amount===null || amount>remaining?'—':formatMoney(remaining-amount),
+      repayError:amount!==null && amount>remaining?'金额超过本期剩余应还':''})
+  },
+  selectSource(event:WechatMiniprogram.PickerChange) { this.setData({sourceIndex:Number(event.detail.value),repayError:''}) },
   inputAccountName(event: WechatMiniprogram.Input) { this.setData({ accountName: event.detail.value }) },
   inputAccountInstitution(event: WechatMiniprogram.Input) { this.setData({ accountInstitution: event.detail.value }) },
   inputAccountBalance(event: WechatMiniprogram.Input) { this.setData({ accountBalance: event.detail.value }) },
@@ -157,23 +220,37 @@ Page({
   changeAccountNetWorth(event: WechatMiniprogram.SwitchChange) { this.setData({ accountIncludeInNetWorth: event.detail.value }) },
   changeAccountType(event: WechatMiniprogram.PickerChange) { if (this.data.accountTypeEditable) this.setData({ accountTypeIndex: Number(event.detail.value) }) },
   async repay() {
-    const gateway = app.globalData.gateway
-    if (!gateway || !this.data.statement || this.data.savingRepay) return
-    this.setData({ savingRepay: true })
-    const result = await gateway.repayments.record(this.data.statement.id, Math.round(Number(this.data.repayAmount) * 100))
-    this.setData({ savingRepay: false })
-    if (!result.ok) { wx.showToast({ title: result.message, icon: 'none' }); return }
-    this.setData({ statement: result.data, remainingText: formatMoney(result.data.totalFen - result.data.paidFen), paidText: formatMoney(result.data.paidFen), repayAmount: '' })
-    wx.showToast({ title: result.data.status === 'paid' ? '本期已还清' : '已记录部分还款', icon: 'success' })
+    const {gateway,store}=app.globalData
+    const {statement,sources,sourceIndex,repayAmount,savingRepay,blocked}=this.data
+    if (this.data.view!=='repay' || !gateway || !this.editable() || savingRepay || blocked || !statement?.version || !store?.capabilities?.repayment?.sourceSelection || statement.id!==this.data.id) return
+    const sourceAccountId=sources[sourceIndex]?.id
+    if (!sourceAccountId) { this.setData({repayError:'请选择实际扣款的来源账户'}); return }
+    const amount=parseAmountFen(repayAmount)
+    if (!amount || amount>statement.totalFen-statement.paidFen) { this.setData({repayError:'请填写有效金额，不能超过本期剩余应还'}); return }
+    const fingerprint=JSON.stringify([this.data.bookId,statement.id,statement.version,sourceAccountId,amount])
+    if (this.submission?.fingerprint!==fingerprint) this.submission={fingerprint,...newSubmission('repay')}
+    const {key,occurredAt}=this.submission
+    const seq=this.sequence
+    this.setData({savingRepay:true,repayError:''})
+    const result=await gateway.repayments.record(statement.id,amount,{sourceAccountId,version:statement.version,key,occurredAt})
+    if (!this.valid(seq)) return
+    if (!result.ok) {
+      this.setData({savingRepay:false,repayError:result.message})
+      if (result.code==='conflict') this.setData({error:'账单已有更新，请重新核对后再记录',repayAmount:'',repayError:''})
+      return
+    }
+    this.setData({blocked:'已记录还款',savingRepay:false,repayAmount:''})
+    wx.showToast({title:result.data.status==='paid'?'本期已还清':'已记录部分还款',icon:'success'})
+    wx.navigateBack()
   },
   async saveAccount() {
     const gateway = app.globalData.gateway
-    if (!gateway) return
-    const balanceFen = this.data.accountBalance === '' ? 0 : Math.round(Number(this.data.accountBalance) * 100)
+    if (!gateway || !this.editable() || this.data.savingAccount) return
+    const balanceFen = !this.data.id && this.data.accountBalance === '' ? 0 : signedFen(this.data.accountBalance)
     const type = this.data.accountTypes[this.data.accountTypeIndex]?.value
     const lastFour = this.data.accountLastFour.trim()
     const recognitionAliases = [...new Set(this.data.accountAliases.split(/[,，\n]/).map(value => value.trim()).filter(Boolean))]
-    if (!this.data.accountName.trim() || !type || !Number.isFinite(balanceFen)) { wx.showToast({ title: '请填写账户名称和有效余额', icon: 'none' }); return }
+    if (!this.data.accountName.trim() || !type || balanceFen===null) { wx.showToast({ title: '请填写账户名称和有效余额', icon: 'none' }); return }
     if (lastFour && !/^\d{4}$/.test(lastFour)) { wx.showToast({ title: '账户尾号应为 4 位数字', icon: 'none' }); return }
     if (recognitionAliases.length > 10 || recognitionAliases.some(value => value.length > 32 || value.replace(/\D/g, '').length >= 8)) { wx.showToast({ title: '别名最多 10 个、每个 32 字，且不能含完整卡号', icon: 'none' }); return }
     this.setData({ savingAccount: true })
@@ -181,6 +258,7 @@ Page({
     const result = this.data.id
       ? await gateway.accounts.update(this.data.id, { ...input, ...(this.data.accountTypeEditable ? { type } : {}) })
       : await gateway.accounts.save({ id: '', ...input, type })
+    if (!this.valid()) return
     this.setData({ savingAccount: false })
     if (!result.ok) { wx.showToast({ title: result.message, icon: 'none' }); return }
     wx.showToast({ title: '账户已保存', icon: 'success' })
@@ -193,56 +271,51 @@ Page({
   async toggleNetWorth(event: WechatMiniprogram.SwitchChange) {
     const gateway = app.globalData.gateway
     const account = this.data.account
-    if (!gateway || !account || this.data.savingAccountRule) return
+    if (!gateway || !this.editable() || !account || this.data.savingAccountRule) return
     const includeInNetWorth = event.detail.value
     this.setData({ savingAccountRule: true })
     const result = await gateway.accounts.updateRules(account.id, { includeInNetWorth })
+    if (!this.valid()) return
     if (!result.ok) { this.setData({ savingAccountRule: false, account: { ...account } }); wx.showToast({ title: result.message, icon: 'none' }); return }
-    this.setData({ savingAccountRule: false, account: result.data })
-    wx.showToast({ title: '账户规则已保存', icon: 'success' })
-  },
-  beginNewLiability() { this.setData({ loanEditorOpen: true, editingLiabilityId: '', loanName: '', loanBalance: '', loanPayment: '', loanDueAt: localDateInput() }) },
-  editLiability(event: WechatMiniprogram.BaseEvent) {
-    const id = String(event.currentTarget.dataset.id || '')
-    const liability = this.data.liabilities.find(item => item.id === id)
-    if (!liability) return
-    this.setData({ loanEditorOpen: true, editingLiabilityId: liability.id, loanName: liability.name, loanBalance: (liability.balanceFen / 100).toFixed(2), loanPayment: (liability.monthlyPaymentFen / 100).toFixed(2), loanDueAt: liability.nextDueAt.slice(0, 10) })
+    this.setData({ savingAccountRule: false, account: accountRow(result.data) })
+    await this.load()
   },
   inputLoanName(event: WechatMiniprogram.Input) { this.setData({ loanName: event.detail.value }) },
   inputLoanBalance(event: WechatMiniprogram.Input) { this.setData({ loanBalance: event.detail.value }) },
   inputLoanPayment(event: WechatMiniprogram.Input) { this.setData({ loanPayment: event.detail.value }) },
-  inputLoanDueAt(event: WechatMiniprogram.Input) { this.setData({ loanDueAt: event.detail.value }) },
-  cancelLiabilityEdit() { this.setData({ loanEditorOpen: false, editingLiabilityId: '' }) },
+  inputLoanDueAt(event: WechatMiniprogram.PickerChange) { this.setData({ loanDueAt: String(event.detail.value) }) },
   async saveLiability() {
     const gateway = app.globalData.gateway
-    const balanceFen = Math.round(Number(this.data.loanBalance) * 100)
-    const monthlyPaymentFen = Math.round(Number(this.data.loanPayment) * 100)
+    if (!this.editable() || this.data.savingLiability || this.data.deletingLiabilityId) return
+    const balanceFen = parseAmountFen(this.data.loanBalance)
+    const monthlyPaymentFen = parseAmountFen(this.data.loanPayment)
     const nextDueAt = asDueAt(this.data.loanDueAt.trim())
-    if (!gateway || !this.data.loanName.trim() || !Number.isInteger(balanceFen) || balanceFen < 0 || !Number.isInteger(monthlyPaymentFen) || monthlyPaymentFen < 0 || !isValidDueAt(nextDueAt)) { wx.showToast({ title: '请填写完整且有效的贷款信息', icon: 'none' }); return }
+    if (!gateway || !this.data.loanName.trim() || balanceFen===null || monthlyPaymentFen===null || !isValidDueAt(nextDueAt)) { wx.showToast({ title: '请填写完整且有效的贷款信息', icon: 'none' }); return }
     const editingLiabilityId = this.data.editingLiabilityId
     this.setData({ savingLiability: true })
     const input = { name: this.data.loanName.trim(), balanceFen, monthlyPaymentFen, nextDueAt }
     const result = editingLiabilityId ? await gateway.liabilities.update(editingLiabilityId, input) : await gateway.liabilities.create(input)
+    if (!this.valid()) return
     this.setData({ savingLiability: false })
     if (!result.ok) { wx.showToast({ title: result.message, icon: 'none' }); return }
-    this.setData({ loanEditorOpen: false, editingLiabilityId: '' })
     wx.showToast({ title: editingLiabilityId ? '贷款已更新' : '贷款已添加', icon: 'success' })
-    this.setData({ loading: true })
-    await this.load()
+    wx.navigateBack()
   },
-  deleteLiability(event: WechatMiniprogram.BaseEvent) {
-    const id = String(event.currentTarget.dataset.id || this.data.editingLiabilityId)
+  deleteLiability() {
+    const id = this.data.editingLiabilityId
     const gateway = app.globalData.gateway
-    if (!gateway || !id || this.data.deletingLiabilityId) return
+    if (!gateway || !this.editable() || this.data.savingLiability || !id || this.data.deletingLiabilityId) return
     wx.showModal({ title: '删除这笔贷款？', content: '删除只会移除贷款记录，不会修改已经记账的流水。', confirmColor: '#c33d36', success: async result => {
-      if (!result.confirm) return
+      if (!result.confirm || !this.editable() || this.data.deletingLiabilityId) return
       this.setData({ deletingLiabilityId: id })
       const response = await gateway.liabilities.remove(id)
+      if (!this.valid()) return
       this.setData({ deletingLiabilityId: '' })
       if (!response.ok) { wx.showToast({ title: response.message, icon: 'none' }); return }
-      this.setData({ loanEditorOpen: false, editingLiabilityId: '', loading: true })
       wx.showToast({ title: '贷款已删除', icon: 'success' })
-      await this.load()
+      const stack=getCurrentPages()
+      const previous=stack[stack.length-2]
+      wx.navigateBack({delta:previous?.route==='flows/pages/account/index' && previous.data.view==='loan' ? 2 : 1})
     } })
   },
 })

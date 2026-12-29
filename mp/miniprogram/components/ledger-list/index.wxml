@@ -1,6 +1,7 @@
-<view class="ledger surface">
-  <view wx:for="{{items}}" wx:key="id" class="ledger__row" data-id="{{item.id}}" bindtap="select" aria-role="button" aria-label="{{item.merchant}} {{item.amountText}}">
-    <view class="ledger__main"><view class="ledger__merchant">{{item.merchant}}</view><view class="ledger__meta">{{item.kindText}}<text wx:if="{{item.category}}"> · {{item.category}}</text> · {{item.accountName}} · {{item.dateText}}</view></view>
-    <view class="ledger__amount ledger__amount--{{item.amountTone}}">{{item.amountPrefix}}{{item.amountText}}</view>
+<view class="ledger">
+  <view wx:for="{{items}}" wx:key="id" class="entry" data-id="{{item.id}}" bindtap="select" hover-class="pressed" aria-role="button">
+    <mz-icon name="{{item.icon.name}}" tone="{{item.icon.tone}}" badge="{{true}}"/>
+    <view class="main"><view class="merchant">{{item.merchant}}</view><view class="meta">{{item.category || item.kindText}} · {{item.dateText}}</view></view>
+    <view class="amount {{item.amountTone}}"><text wx:if="{{hiddenAmount}}">••••</text><block wx:else>{{item.amountPrefix}}{{item.amountText}}</block></view>
   </view>
 </view>

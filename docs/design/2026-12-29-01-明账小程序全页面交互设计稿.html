@@ -1,0 +1,1844 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>明账 · 微信小程序全页面交互设计稿</title>
+<style>
+:root{font:100%/1.48 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-optical-sizing:auto;color-scheme:light;
+--canvas:#eff0f3;--paper:#fff;--bg:#f6f6f8;--ink:#19191d;--sub:#676870;--dim:#84858d;--rule:#e8e8ec;--well:#eaeaee;--glass:rgba(255,255,255,.88);--fog:rgba(246,246,248,.85);
+--brand:#fb572b;--accent:#c33c10;--onbrand:#fff;--orange:#f05a27;--green:#11835e;--blue:#3873de;--violet:#815aca;--yellow:#bf7910;--red:#d73c44;--aqua:#128995;--rim:#fff;--elevate:0 2px 4px #14203908,0 14px 38px -15px #23314b38}
+:root[data-theme=dark]{color-scheme:dark;--canvas:#101113;--paper:#242428;--bg:#141417;--ink:#fafafa;--sub:#b7b7c2;--dim:#9b9ba4;--rule:#38383f;--well:#323237;--glass:#242428eb;--fog:#141417db;--brand:#ff7148;--accent:#ff8a62;--orange:#ff8359;--green:#50d6a7;--blue:#77a4ff;--violet:#b69afc;--yellow:#ffc765;--red:#ff747e;--aqua:#5ac8d0;--rim:#35353a;--elevate:0 16px 40px #0005}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body,h1,h2,h3,p,figure,fieldset{margin:0}
+body{color:var(--ink);background:var(--canvas);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit;border:0;margin:0;padding:0;min-width:0;background:none;border-radius:0}
+button,select,summary{cursor:pointer;touch-action:manipulation}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;letter-spacing:inherit;line-height:1.32;text-align:inherit;transition:transform .13s,opacity .13s}
+button:active:not(:disabled),summary:active{opacity:.66;transform:scale(.975);transition:none}
+button:disabled{cursor:default;opacity:.46}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:8px}
+button,input,select,textarea{appearance:none;-webkit-appearance:none}
+input::placeholder,textarea::placeholder{color:var(--dim);opacity:1}
+input,textarea{caret-color:var(--brand)}
+::-webkit-scrollbar{width:0;height:0}
+*{scrollbar-width:none}
+[hidden]{display:none!important}
+small{display:block;font-size:.8125rem;line-height:1.45;color:var(--sub);font-weight:400;letter-spacing:.005em}
+b,strong{font-weight:600}
+.num,.cost,.amount,.metric strong,time,input{font-variant-numeric:tabular-nums}
+.ic{width:var(--i,21px);height:var(--i,21px);flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.h{display:flex;align-items:center;gap:10px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.grow{flex:1;min-width:0}
+.sub{color:var(--sub)}
+.muted{color:var(--dim)}
+.orange{color:var(--orange)}
+.brand{color:var(--accent)}
+.blue{color:var(--blue)}
+.green{color:var(--green)}
+.violet{color:var(--violet)}
+.yellow{color:var(--yellow)}
+.red{color:var(--red)}
+.aqua{color:var(--aqua)}
+.center{text-align:center}
+.compact{gap:5px}
+.studio{height:76px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:0 clamp(24px,3.6vw,80px);background:var(--paper);border-bottom:1px solid var(--rule)}
+.logo{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
+.logo>strong{font-size:1.28rem;font-weight:680;letter-spacing:-.04em}
+.logo>span{border-left:1px solid var(--rule);padding-left:13px;margin-left:4px;font-size:.9rem;color:var(--sub)}
+.mark{display:block;width:35px;height:35px;flex-shrink:0}
+.tools{justify-self:end;display:flex;align-items:center;gap:17px;font-size:.875rem;color:var(--sub)}
+.iconbtn{width:44px;height:44px;flex-shrink:0;border-radius:50%;color:var(--ink)}
+.tools .iconbtn{border:1px solid var(--rule);width:37px;height:37px}
+.modes{display:flex;gap:2px;background:var(--bg);border-radius:13px;padding:4px}
+.modes button{padding:8px 18px;min-height:33px;color:var(--sub);font-size:.875rem;font-weight:500;border-radius:10px;gap:7px}
+.modes .on,.seg .on{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 1px 5px #19192215,0 1px 2px #1919220d}
+.gallery{max-width:1810px;margin:0 auto;padding:0 clamp(24px,3.6vw,80px) 46px}
+.shelf{display:flex;align-items:center;gap:clamp(12px,2.36vw,46px);height:83px;white-space:nowrap;overflow:auto}
+.shelf button{flex:none;color:var(--sub);position:relative;font-size:.925rem;font-weight:500;height:48px}
+.shelf .on{color:var(--ink);font-weight:650}
+.shelf .on:after{content:"";position:absolute;bottom:0;height:3px;left:23%;right:23%;border-radius:8px;background:var(--brand)}
+.shelf .hint{font-size:.8rem;color:var(--sub);margin-left:auto}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px clamp(24px,2.35vw,48px);padding:4px 4px 10px}
+.tile{display:block;text-align:left;border-radius:32px;width:100%}
+.device{position:relative;overflow:hidden;border-radius:calc(42px * var(--s,1));outline:clamp(3px,.3vw,6px) solid var(--rim);background:var(--bg);box-shadow:var(--elevate);isolation:isolate}
+.tile .device{width:100%;pointer-events:none;aspect-ratio:390 / 844;transition:box-shadow .22s,transform .22s}
+.device>.phone{transform:scale(var(--s,1));transform-origin:0 0}
+.caption{display:flex;align-items:center;gap:10px;margin:22px 1px 0;font-size:.9375rem;font-weight:550}
+.caption span{color:var(--sub);font-size:.79rem;font-weight:500}
+.caption .ic{margin-left:auto;color:var(--sub)}
+@media(hover:hover){
+.tile:hover .device{box-shadow:0 18px 43px -11px #1a203b45;transform:translateY(-4px)}
+.tile:hover .caption,.tile:hover .caption .ic,.catalog button:hover,.shelf button:hover{color:var(--accent)}
+.tools button:hover,.catalog button:hover{background:var(--bg)}
+}
+.workspace{display:grid;grid-template-columns:minmax(228px,1fr) minmax(446px,2fr) minmax(260px,1fr);height:calc(100dvh - 76px)}
+.catalog,.notes{overflow-y:auto;background:var(--paper);padding:25px clamp(18px,2vw,42px)}
+.catalog h3{font-size:.8rem;color:var(--sub);margin:20px 10px 5px;font-weight:500}
+.catalog h3:first-child{margin-top:0}
+.catalog button{width:100%;font-size:.91rem;min-height:41px;padding:7px 10px;border-radius:10px;justify-content:start}
+.catalog button span{font-size:.75rem;width:24px;color:var(--dim)}
+.catalog .on,.catalog .on span{color:var(--accent);font-weight:600}
+.catalog .on{background:color-mix(in srgb,var(--brand) 10%,transparent)}
+.stage{display:grid;place-items:center;min-height:0}
+.notes{font-size:.875rem}
+.notes h2{font-size:1.37rem;letter-spacing:-.03em;margin:12px 0}
+.notes p{color:var(--sub);line-height:1.75;margin:10px 0}
+.notes h3{font-size:.91rem;margin:24px 0 6px}
+.notes code{display:block;overflow-wrap:anywhere;background:var(--bg);border-radius:10px;padding:12px;color:var(--sub);font: .79rem/1.55 ui-monospace,monospace}
+.notes .between{margin:18px 0}
+.notes .between button{background:var(--bg);flex:1;border-radius:12px;padding:12px 2px}
+.notes .sub{font-size:.79rem}
+.notes .relate{width:100%;min-height:42px;justify-content:space-between;color:var(--accent);border-bottom:1px solid var(--rule)}
+@media(max-width:1100px){.shelf .hint{display:none}.workspace{grid-template-columns:228px auto 246px}.grid{column-gap:22px}}
+@media(max-width:960px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.grid.core{grid-template-columns:repeat(2,minmax(0,1fr));max-width:810px;margin:auto}.workspace{grid-template-columns:240px auto}.notes,.tools>span,.logo>span{display:none}.shelf{gap:23px}}
+@media(max-width:740px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace{grid-template-columns:auto}.catalog{display:none}.studio{height:62px;padding:0 16px;gap:6px}.workspace{height:calc(100dvh - 62px)}.logo .mark{width:30px;height:30px}.logo{gap:6px}.logo>strong{font-size:1.1rem}.modes button{padding:7px 12px;font-size:.81rem}.shelf{height:65px}.shelf button{font-size:.86rem}.gallery{padding:0 16px 32px}.grid{gap:24px 16px}.caption{font-size:.81rem;margin-top:16px;gap:5px}.caption .ic{display:none}}
+@media(max-width:530px){.modes .ic{display:none}.modes button{padding:8px 10px}.grid{padding-inline:1px}.tile .device{outline-width:2px}.tools{gap:5px}.tools .iconbtn{border:0}.studio .logo>strong{font-size:1rem}.modes{padding:3px}.caption span{font-size:.66rem}}
+@media(max-width:520px){.focus .studio{display:none}.focus .workspace{height:100dvh}.focus .device{width:100vw;height:100dvh;outline:none;border-radius:0}.focus .device>.phone{width:100%;height:100%;transform:none}.focus .stage{display:block}}
+
+
+/* 小程序窗口与原生导航区域 */
+.phone{position:relative;isolation:isolate;width:390px;height:844px;background:var(--bg);font-size:1rem;line-height:1.44;--pad:18px;--top:calc(44px + max(46px,env(safe-area-inset-top)));--bottom:max(27px,env(safe-area-inset-bottom));text-align:left;overflow:hidden;container-type:inline-size}
+.screen{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);padding:var(--top) var(--pad) calc(var(--bottom) + 20px)}
+.screen.root{padding-bottom:calc(76px + var(--bottom))}
+.screen.formpage{padding-bottom:calc(94px + var(--bottom))}
+.screen.longdock{padding-bottom:calc(136px + var(--bottom))}
+.chrome{position:absolute;top:0;left:0;right:0;height:var(--top);z-index:2;background:var(--fog);backdrop-filter:saturate(160%) blur(22px);display:flex;flex-direction:column;justify-content:end}
+.chrome:after{content:"";height:8px;position:absolute;inset:auto 0 -8px;pointer-events:none;background:linear-gradient(var(--fog),transparent)}
+.chrome.clear{background:none;backdrop-filter:none}
+.clear:after{display:none}
+.status{height:46px;display:flex;align-items:center;justify-content:space-between;padding:2px 7.6% 0 9%;font-size:1.02rem;letter-spacing:-.035em;font-weight:650;line-height:1}
+.status svg{width:75px;height:16px}
+.nav{position:relative;height:44px;min-height:44px;display:flex;align-items:center;gap:2px;padding:0 9px}
+.nav .navtitle{position:absolute;left:50%;width:calc(100% - 204px);text-align:center;transform:translateX(-50%);font-size:1.06rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav .spread{margin-left:auto;display:flex;align-items:center;gap:1px}
+.nav .ic{stroke-width:1.95}
+.book{margin-left:10px;font-size:1rem;font-weight:600;gap:6px;min-height:44px}
+.book .mark{width:25px;height:25px}
+.cap{border-radius:22px;height:32px;width:88px;margin:0 0 0 5px;box-shadow:0 0 0 .6px #16161d26;background:#ffffff6b;color:#101115;display:flex;align-items:center}
+.cap i{height:17px;width:1px;background:#16161d30}
+.cap button{flex:1;height:44px}
+.cap .close{display:block;width:17px;height:17px;border:2px solid currentColor;border-radius:50%;position:relative}
+.cap .close:before{content:"";width:7px;height:7px;position:absolute;top:3px;left:3px;border-radius:50%;background:currentColor}
+.night,.clear.night,[data-theme=dark] .clear.scenic{color:#fff}
+.night .cap,[data-theme=dark] .cap{color:#fff;background:#0003;box-shadow:0 0 0 .6px #ffffff50}
+.night .cap i,[data-theme=dark] .cap i{background:#ffffff59}
+.indicator{pointer-events:none;position:absolute;bottom:8px;left:33%;width:34%;height:5px;background:var(--ink);z-index:7;border-radius:6px}
+.tabs,.dock{position:absolute;z-index:2;bottom:0;left:0;right:0;background:var(--glass);backdrop-filter:saturate(175%) blur(26px);box-shadow:0 -.5px #7575862e;padding-bottom:var(--bottom)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);min-height:calc(56px + var(--bottom))}
+.tabs button{flex-direction:column;gap:3px;color:var(--sub);font-size:.7rem;font-weight:500;letter-spacing:.01em;padding:8px 0 4px}
+.tabs button svg{width:25px;height:25px}
+.tabs .active{color:var(--orange);font-weight:650}
+.dock{padding:12px var(--pad) calc(9px + var(--bottom))}
+.dock>.h{gap:12px}
+.dock .btn+.btn,.sheet .btn+.btn{margin-top:8px}
+.dock .h .btn+.btn{margin-top:0}
+.dock .h .btn:first-child:not(:last-child){width:35%}
+.btn{display:flex;width:100%;border-radius:17px;min-height:52px;background:var(--brand);color:var(--onbrand);font-weight:600;font-size:1.045rem;text-align:center;padding:12px 14px;gap:8px}
+.btn .ic{stroke-width:2.15}
+.btn.soft{color:var(--accent);background:color-mix(in srgb,var(--brand) 11%,var(--paper))}
+.btn.light{background:var(--paper);color:var(--ink)}
+.btn.plain{background:none;color:var(--sub);min-height:44px;padding:7px 10px;font-size:.96rem;font-weight:500}
+.btn.danger{color:var(--red);background:var(--paper)}
+.btn.solidred{background:var(--red);color:white}
+.btn.black{background:#212126;color:#fff}
+.btn.wechat{background:#08af60}
+.btn:disabled{background:var(--well);color:var(--dim);opacity:1}
+.link{min-height:44px;font-size:.9rem;color:var(--accent);font-weight:500;gap:3px}
+.quick{border-radius:99px;font-size:.875rem;font-weight:550;color:var(--accent);padding:7px 12px;background:color-mix(in srgb,var(--orange) 10%,var(--paper))}
+.quick,.round{position:relative}
+.quick:before,.round:before{content:"";position:absolute;min-width:44px;min-height:44px;inset:50% auto auto 50%;transform:translate(-50%,-50%)}
+.round{height:34px;width:34px;background:var(--paper);color:var(--ink);border-radius:50%;box-shadow:0 1px 6px #1f234209;flex-shrink:0}
+.round.hot,.hot{background:var(--brand);color:white}
+.round .ic{stroke-width:2.1}
+.mast{min-height:62px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 4px 14px}
+.mast h1,.pagehead h1{font-size:1.92rem;font-weight:680;line-height:1.2;letter-spacing:-.04em}
+.mast .h{gap:14px}
+.mast .link{color:var(--ink);font-weight:550;font-size:.96rem}
+.pagehead{margin:16px 4px 24px}
+.pagehead p{margin-top:10px;font-size:.94rem;color:var(--sub);line-height:1.63}
+.section{display:flex;align-items:center;justify-content:space-between;min-height:46px;gap:9px;margin:13px 4px 3px}
+.section h2,h2.title{font-size:1.18rem;font-weight:635;letter-spacing:-.025em;line-height:1.35}
+.section .link{color:var(--sub);font-size:.875rem;font-weight:400;gap:2px}
+.section .link .ic{stroke-width:2}
+.section .count{font-size:.85rem;color:var(--sub);font-weight:500}
+.surface{border-radius:21px;background:var(--paper);overflow:hidden;isolation:isolate}
+.surface+.surface,.mt{margin-top:16px}
+.pad{padding:18px}
+.row,.field,.read{width:100%;display:flex;align-items:center;justify-content:flex-start;position:relative;gap:12px;min-height:56px;line-height:1.38;text-align:left;padding:11px 16px}
+.row:after,.field:after,.read:after{content:"";position:absolute;inset:auto 0 0 16px;height:1px;background:var(--rule);transform:scaleY(.65);transform-origin:bottom}
+.row:has(>.badge):after,.row:has(>.avatar):after{left:67px}
+.row:last-child:after,.field:last-child:after,.read:last-child:after{display:none}
+.row strong{display:block;font-size:1rem;font-weight:540;overflow-wrap:anywhere}
+.row small{margin-top:3px}
+.chev{color:var(--dim);opacity:.83;flex-shrink:0;display:flex;align-items:center;margin-left:-5px}
+.chev .ic{stroke-width:2.2}
+.row .rtext,.field span+span,.read .right{font-size:.92rem;color:var(--sub);margin-left:auto;text-align:right;max-width:62%;overflow-wrap:anywhere}
+.row .cost{font-size:1.05rem;letter-spacing:-.015em;white-space:nowrap;font-weight:570;text-align:right}
+.cost small{letter-spacing:0;font-size:.75rem}
+.row .num{font-weight:570}
+.badge,.avatar{width:39px;height:39px;border-radius:50%;display:inline-grid;place-items:center;flex:none;background:color-mix(in srgb,currentColor 11%,var(--paper))}
+.badge .ic{stroke-width:2}
+.badge.sq{border-radius:12px;width:35px;height:35px}
+.avatar{font-size:.98rem;font-weight:600}
+.largeicon{width:68px;height:68px;border-radius:22px;display:grid;place-items:center;margin:0 auto 18px;background:color-mix(in srgb,currentColor 12%,var(--paper))}
+.largeicon .ic{stroke-width:1.7}
+.read{justify-content:space-between;min-height:48px;gap:18px;font-size:.96rem}
+.read>.sub{flex-shrink:0}
+.read .right{color:var(--ink);font-weight:510;font-size:.96rem}
+.read .right .num{font-weight:550}
+.field{min-height:57px;gap:10px}
+.field>span:first-child,.read>span:first-child{flex-shrink:0}
+.field input,.field select{width:45%;flex:1;min-height:36px;padding:0 3px;text-align:right;text-align-last:right}
+.field input[type=date],.field input[type=time]{padding:0}
+.field select{font-weight:490}
+.field:focus-within{background:color-mix(in srgb,var(--orange) 5%,var(--paper))}
+.field :focus-visible{outline:none}
+.memo{width:100%;resize:vertical;font-size:1.02rem;line-height:1.7;display:block;min-height:128px}
+.note{font-size:.84rem;line-height:1.6;color:var(--sub);margin:10px 6px 0}
+.foot{margin:19px 0 0;display:flex;justify-content:center;align-items:center;gap:6px;color:var(--sub);font-size:.82rem;line-height:1.6}
+.warning,.notice{display:flex;align-items:flex-start;gap:10px;line-height:1.55;font-size:.88rem;padding:14px 15px;border-radius:16px;background:color-mix(in srgb,var(--yellow) 10%,var(--paper));color:var(--ink);margin:14px 0}
+.warning .ic{color:var(--yellow);margin-top:2px}
+.notice{background:color-mix(in srgb,var(--blue) 9%,var(--paper))}
+.notice .ic{color:var(--blue);margin-top:2px}
+.seg{background:var(--well);display:flex;align-items:stretch;border-radius:12px;padding:3px}
+.seg button{padding:7px 0;min-height:34px;flex:1;border-radius:9px;font-size:.895rem;position:relative;color:var(--sub);font-weight:500}
+.seg button:before{content:"";position:absolute;inset:-5px 0}
+.seg em{width:6px;height:6px;margin:-10px 0 0 -3px;background:var(--brand);border-radius:50%}
+.toggle{width:48px;height:29px;display:flex;flex:none;border-radius:20px;background:var(--well);align-items:center;margin-block:6px;padding:3px;justify-content:start;position:relative}
+.toggle:before{content:"";position:absolute;inset:-8px -4px}
+.toggle:after{content:"";display:block;width:23px;height:23px;border-radius:50%;background:white;box-shadow:0 1px 5px #0002;transition:transform .18s ease-out}
+.toggle[aria-checked=true]{background:#30bd69}
+.toggle[aria-checked=true]:after{transform:translateX(19px)}
+.tick{display:grid;place-items:center;border-radius:50%;width:22px;height:22px;border:1.5px solid var(--dim);flex:none;color:transparent}
+.tick.yes{background:var(--brand);color:white;border-color:var(--brand)}
+.tick.yes .ic{stroke-width:3}
+.row.option:has(.yes){background:color-mix(in srgb,var(--orange) 6%,var(--paper))}
+.tag{font-size:.765rem;font-weight:540;border-radius:8px;background:color-mix(in srgb,currentColor 9%,transparent);padding:4px 7px;white-space:nowrap}
+.metric{padding:21px 18px}
+.metric>strong{display:block;line-height:1.2;font-size:2.1rem;font-weight:650;letter-spacing:-.045em;margin:6px 0}
+.metric p{font-size:.95rem;font-weight:500;color:var(--sub)}
+.track{width:100%;height:9px;background:var(--well);border-radius:8px;overflow:hidden;display:flex;margin:14px 0}
+.track span{display:block;height:100%;border-radius:7px;background:currentColor}
+.track.stack{height:13px;gap:3px;background:none}
+.track.stack span{border-radius:4px}
+.detail{padding:0 16px}
+.detail summary{list-style:none;min-height:55px;display:flex;align-items:center;justify-content:space-between}
+.detail summary::-webkit-details-marker{display:none}
+.detail[open] summary .ic{transform:rotate(180deg)}
+.detail .field,.detail .read{padding-inline:0}
+.detail .field:after,.detail .read:after{left:0}
+.detail[open]{padding-bottom:8px}
+
+
+/* 今天、流水、周刊与家底 */
+.front{padding-top:0}
+.land{position:relative;isolation:isolate;margin:0 calc(-1 * var(--pad));padding:calc(var(--top) + 21px) calc(var(--pad) + 6px) 0;min-height:calc(var(--top) + 219px);color:#361d18}
+.land>.art,.art svg,.art:after{position:absolute;inset:0;height:100%;width:100%;pointer-events:none;z-index:-1}
+.art{isolation:isolate;overflow:hidden}
+.art:after{content:"";background:var(--grain);opacity:.135;mix-blend-mode:overlay}
+.land.dusk{color:white}
+.land .h{gap:4px}
+.land .eye{width:44px;height:42px;opacity:.69;justify-content:start;padding-left:6px;color:inherit}
+.land .eye .ic{stroke-width:1.9}
+.land .h b{font-weight:530;font-size:.98rem}
+.land .amount{display:inline-flex;font-size:clamp(2.22rem,12cqw,3.15rem);font-weight:650;letter-spacing:-.055em;line-height:1.12;align-items:baseline;gap:1px;white-space:nowrap}
+.amount .yuan{font-size:.6em;letter-spacing:-.04em;margin-right:5px;font-weight:570}
+.amount .fen{font-size:.68em;letter-spacing:-.03em}
+.amount .ic{align-self:center;opacity:.55;margin:7px 0 0 5px}
+.land .under{display:flex;align-items:center;gap:6px;font-size:.89rem;margin:8px 0 0;letter-spacing:-.01em}
+.under b{font-weight:570}
+.land .under .ic{opacity:.7}
+.shortcuts{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:-26px 0 4px}
+.shortcuts .btn{min-height:55px;box-shadow:0 3px 8px #3e161109,0 9px 25px -10px #5828102b}
+.shortcuts .light .ic{color:var(--orange)}
+.shortcuts .btn:first-child{background:linear-gradient(160deg,#ff732c,#f64720)}
+.tohandle .row{min-height:62px}
+.tohandle .row strong{font-size:.97rem}
+.tohandle .row .rtext{font-size:.86rem}
+.ledger .row{min-height:69px}
+.ledger .row .badge{width:40px;height:40px}
+.ledger .row strong{font-weight:550}
+.listday{display:flex;font-size:.82rem;justify-content:space-between;align-items:center;margin:18px 4px 9px;color:var(--sub)}
+.listday b{font-size:.91rem;color:var(--ink)}
+.summary{display:flex;gap:13px;align-items:center;justify-content:space-between;margin:17px 4px 0}
+.summary .num{letter-spacing:-.025em;font-size:1.09rem;font-weight:590;margin-top:3px}
+.summary .month{gap:2px;font-size:1.075rem;font-weight:600;min-height:44px}
+.summary .month:after{content:"";height:30px;width:1px;background:var(--rule);margin-left:13px}
+.summary .iconbtn{width:36px}
+.monthline{flex:1}
+.monthline:last-child{text-align:right}
+.section.tight{margin-top:6px}
+.weekpanel{padding:18px 18px 15px}
+.weekpanel .num{font-size:2.12rem;line-height:1.18;font-weight:645;letter-spacing:-.045em;margin:5px 0}
+.weekpanel .between b{font-weight:540;font-size:.92rem}
+.weekpanel .sub{font-size:.91rem}
+.graph{height:143px;display:flex;align-items:stretch;position:relative;isolation:isolate;gap:2px;margin:14px -3px 0}
+.graph:before{content:"";position:absolute;inset:8px 8px 26px;z-index:-1;background:repeating-linear-gradient(to bottom,var(--rule) 0,var(--rule) 1px,transparent 1px,transparent 33.333%);border-bottom:1px solid var(--rule)}
+.graph button{flex:1;align-items:center;justify-content:flex-end;flex-direction:column;position:relative;gap:7px}
+.graph button>i{display:block;min-height:4px;background:color-mix(in srgb,var(--brand) 31%,var(--paper));border-radius:7px 7px 4px 4px;width:51%;max-width:28px}
+.graph button.selected>i{background:linear-gradient(#ff945a,#fa5428)}
+.graph button.selected small{font-weight:600;color:var(--accent)}
+.graph small{font-size:.797rem}
+.graph .amountlabel{font-size:.76rem;letter-spacing:-.01em;font-weight:580;color:var(--accent)}
+.sparkline{height:114px}
+.graph.annual button>i{width:64%}
+.actionbar{background:color-mix(in srgb,var(--brand) 8%,var(--paper));width:100%;justify-content:start;align-items:start;padding:15px 15px;gap:11px;line-height:1.53;margin-top:13px;border-radius:18px}
+.actionbar>.ic{margin-top:2px}
+.actionbar small{font-size:.82rem;font-weight:550;margin-bottom:2px}
+.actionbar b{display:block;font-size:.94rem;font-weight:525}
+.actionbar .chev{align-self:center}
+.catlist{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px}
+.catlist div{display:flex;align-items:center;gap:6px;font-size:.86rem}
+.dot{width:9px;height:9px;display:inline-block;border-radius:50%;background:currentColor;flex:none}
+.catlist b{margin-left:auto;font-size:.9rem;letter-spacing:-.02em}
+.donut{border-radius:50%;width:132px;aspect-ratio:1;background:conic-gradient(var(--parts));display:grid;place-items:center;flex:none}
+.donut>div{width:73%;aspect-ratio:1;background:var(--paper);display:grid;align-content:center;justify-items:center;border-radius:50%}
+.donut b{font-size:1.5rem;line-height:1.25;letter-spacing:-.04em}
+.distribution{display:flex;align-items:center;gap:22px;padding:20px 18px}
+.legend{flex:1}
+.legend>div{display:flex;align-items:center;gap:6px;justify-content:space-between;font-size:.875rem}
+.legend>div+div{margin-top:12px}
+.legend b{margin-left:auto;font-weight:570}
+.legend small{font-size:.77rem}
+.distribution .legend small{display:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pair button{display:block;padding:15px 15px;text-align:left;background:var(--paper);border-radius:18px}
+.pair .h{font-size:.93rem;font-weight:550;gap:6px}
+.pair .num{display:block;margin-top:9px;font-weight:600;font-size:1.22rem;letter-spacing:-.03em}
+.pair small{font-size:.79rem;margin-top:3px}
+.balances{margin:-37px 0 0;position:relative;display:flex;align-items:center;justify-content:space-around;padding:15px 0}
+.balances>div{flex:1;padding:0 18px}
+.balances>div+div{border-left:1px solid var(--rule)}
+.balances b{font-size:1.12rem;letter-spacing:-.02em;display:block;margin-top:4px}
+.balances small{display:flex;align-items:center;gap:5px}
+.bank{color:white;background:linear-gradient(130deg,var(--tone),color-mix(in srgb,var(--tone) 84%,#141229))}
+.bank .ic{stroke-width:2}
+
+
+.clear.night .iconbtn,[data-theme=dark] .clear.scenic .iconbtn{color:inherit}
+.night .spread{color:white}
+.front:has(.shortcuts) .section{margin-top:8px;min-height:42px}
+.front .ledger .row{min-height:63px;padding-block:9px}
+.front .tohandle .row{min-height:59px}
+.front .ledger .row small{margin-top:2px}
+.actionbar b{color:var(--ink)}
+/* 引导、数字输入和凭证 */
+.welcome{padding-top:0}
+.welcome .land{height:40%;min-height:300px;margin-bottom:30px}
+.welcome h1{font-size:2.45rem;letter-spacing:-.05em;line-height:1.12;margin:5px 0 10px}
+.welcome .slogan{font-size:1.06rem;letter-spacing:.015em}
+.welcome .logo{margin:4px 0 13px}
+.welcome .mark{width:48px;height:48px}
+.welcome .agree{display:flex;align-items:center;justify-content:center;margin:33px 0 13px;flex-wrap:wrap}
+.agree button{min-height:44px;font-size:.87rem}
+.agree .tick{width:19px;height:19px}
+.legal p{font-size:.977rem;color:var(--sub);line-height:1.8;margin:10px 0}
+.legal h2{font-size:1.14rem;margin:22px 0 6px}
+.steps{display:flex;gap:5px;align-items:center;margin:20px 4px 33px}
+.steps span{height:5px;border-radius:3px;background:var(--well);flex:1}
+.steps .done{background:var(--brand)}
+.steps small{margin-left:8px;font-weight:570}
+.steps~.pagehead{min-height:110px}
+.picker .row{min-height:76px;padding:14px 16px;gap:14px}
+.picker .row strong{font-size:1.04rem}
+.picker .row.option .badge{width:44px;height:44px}
+.pick .option{margin-bottom:12px;border-radius:20px;background:var(--paper);border:1.5px solid transparent}
+.pick .option:has(.yes){border-color:var(--brand)}
+.pick .option:after{display:none}
+.heroicon{padding:33px 2px 25px;text-align:center}
+.heroicon h1,.result h1{font-size:1.72rem;line-height:1.23;letter-spacing:-.035em;margin:6px 0 10px}
+.heroicon p,.result p{font-size:.94rem;color:var(--sub);line-height:1.65}
+.result{text-align:center;margin:5vh 6px 23px}
+.result>.artframe{height:150px;max-width:290px;margin:0 auto 12px;position:relative}
+.artframe .art{border-radius:50% 50% 15% 15%;mask-image:linear-gradient(black 65%,transparent)}
+.artframe .art svg{height:191%;top:-89%}
+.result .seal{display:grid;place-items:center;border-radius:50%;width:69px;height:69px;background:var(--paper);position:absolute;bottom:8px;left:calc(50% - 34px);box-shadow:0 6px 20px #3b262014}
+.seal .ic{stroke-width:2.35}
+.sources button{padding:19px 17px;background:linear-gradient(140deg,color-mix(in srgb,currentColor 13%,var(--paper)),var(--paper));position:relative;overflow:hidden}
+.sources button b{display:block;color:var(--ink);font-size:1.07rem;font-weight:610;margin:21px 0 5px}
+.sources .ic{stroke-width:1.8}
+.sources button small{font-size:.84rem}
+.sources button:after{content:"";background:var(--grain);mix-blend-mode:soft-light;opacity:.23;position:absolute;inset:0}
+.inputmoney{margin:17px 5px 23px}
+.inputmoney>b{font-size:.9rem;font-weight:470;color:var(--sub)}
+.inputmoney .h{gap:6px;margin-top:5px;font-weight:600;align-items:baseline;font-size:1.9rem}
+.inputmoney input{flex:1;width:70%;height:69px;font-weight:620;line-height:1.05;font-size:clamp(2rem,12cqw,3rem);letter-spacing:-.04em;outline:none}
+.inputmoney button{color:var(--dim)}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);row-gap:15px;margin:6px 0 20px}
+.cats button{flex-direction:column;font-size:.84rem;gap:7px;font-weight:490}
+.cats .badge{width:46px;height:46px}
+.cats .selected{color:var(--accent);font-weight:600}
+.cats .selected .badge{color:#fff;background:var(--brand);box-shadow:0 3px 10px #e5532326}
+.cats button:last-child{color:var(--sub)}
+.numberpad{display:grid;grid-template-columns:repeat(3,1fr) 1.15fr;grid-template-rows:repeat(4,minmax(45px,1fr));gap:7px;margin:-2px -7px 0}
+.numberpad button{border-radius:12px;background:var(--paper);box-shadow:0 1px 1px #14102126;font-size:1.42rem;font-weight:520;min-height:47px}
+.numberpad .enter{grid-area:2/4/5/5;background:var(--brand);color:white;font-size:1.1rem;font-weight:620}
+.phone:has(.numberpad) .dock{background:var(--well)}
+.phone:has(.numberpad) .screen{padding-bottom:calc(245px + var(--bottom))}
+.ticket{border-radius:21px;position:relative;background:var(--paper);overflow:hidden;padding:0 3px 8px}
+.tear{position:relative;border-top:1px dashed var(--rule);margin:7px 14px}
+.tear:after,.tear:before{content:"";width:24px;height:24px;background:var(--bg);position:absolute;top:-13px;border-radius:50%}
+.tear:before{left:-29px}.tear:after{right:-29px}
+.ticket .header{padding:27px 15px 16px;text-align:center}
+.ticket .badge{width:49px;height:49px;margin-bottom:9px}
+.ticket .header strong{display:block;margin:8px 0;font-size:2.1rem;line-height:1.15;letter-spacing:-.04em}
+.ticket .header h2{font-size:1.09rem;font-weight:580}
+.ticket .header small{margin-top:5px}
+.triple{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:8px;background:var(--paper);border-radius:19px;padding:19px 0}
+.triple div:not(:first-child){border-left:1px solid var(--rule)}
+.triple b{display:block;font-size:1.5rem;line-height:1.4;letter-spacing:-.03em;margin-bottom:4px}
+.pie{display:grid;place-items:center;width:118px;height:118px;background:conic-gradient(var(--brand) var(--p),var(--well) 0);border-radius:50%;margin:55px auto 23px}
+.pie b{font-size:1.8rem;background:var(--bg);border-radius:50%;width:100px;height:100px;display:grid;place-items:center;letter-spacing:-.025em}
+
+
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);align-items:center;justify-items:center;row-gap:3px;margin:16px -9px}
+.calendar small{margin:4px 0 9px}
+.calendar button{font-size:1rem;font-weight:500;width:min(44px,100%);height:44px;border-radius:15px;position:relative}
+.calendar .dot{width:4px;height:4px;position:absolute;bottom:6px}
+.calendar .active{background:var(--brand);color:white}
+.calendar .active .dot{color:white}
+
+
+.artframe>.art{position:absolute;inset:0}
+.phone .result{margin-top:38px}
+.welcome .land{padding-top:calc(var(--top) + 3px)}
+.welcome .logo{margin-bottom:4px}
+.welcome .slogan{font-size:1rem}
+.plan{display:block;width:100%;padding:17px 18px;text-align:left}
+.plan .badge{width:32px;height:32px}
+.plan .badge .ic{width:17px;height:17px}
+.plan .track{height:8px}
+.plan .num{font-size:.97rem}
+.distribution-report .donut{margin:5px auto 23px;width:162px}
+.distribution-report .legend>div{gap:10px;font-size:.98rem;padding:10px 0;margin:0}
+.distribution-report .legend small{font-size:.84rem}
+.flowbars{padding-top:22px}
+.flowbars .track{height:18px;margin:8px 0 18px}
+.plastic{border-radius:24px;padding:16px 22px 23px;color:#fff;position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(117deg,color-mix(in srgb,var(--card) 74%,#231127),var(--card) 85%);box-shadow:0 14px 24px -15px color-mix(in srgb,var(--card) 50%,transparent)}
+.plastic:before{content:"";position:absolute;inset:0;background:repeating-radial-gradient(ellipse at 105% 114%,transparent 0 8px,#ffffff32 8.5px 9px,transparent 9.5px 12px);mask-image:linear-gradient(100deg,transparent 17%,black);z-index:-1;transform:skew(0,-18deg) scale(1.9,1.7) translate(-18%,5%)}
+.plastic:after{content:"";position:absolute;inset:0;background:var(--grain);opacity:.14;mix-blend-mode:overlay;z-index:-1}
+.plastic>.between{font-weight:550;min-height:44px}
+.plastic .edit-card{font-size:.875rem;min-height:44px}
+.plastic .balanceLabel{font-size:.86rem;opacity:.87;margin:17px 0 2px}
+.plastic strong{font-size:2.1rem;line-height:1.2;letter-spacing:-.04em}
+.carddigits{margin-top:23px;font-size:.9rem;letter-spacing:.04em}
+.timepath{border-left:1.5px solid var(--rule);margin-left:10px;padding-left:19px}
+.timepath>div{position:relative}
+.timepath>div:before{content:"";display:block;width:9px;height:9px;background:var(--orange);box-shadow:0 0 0 4px var(--bg);border-radius:50%;position:absolute;left:-24px;top:5px}
+.timepath>div>small{margin:15px 1px 8px}
+.timepath .surface{border-radius:16px}
+
+
+.token{font-size:1.85rem;font-weight:630;letter-spacing:.065em;margin:14px 0 20px}
+.token+.tear{margin-bottom:18px}
+.ruleline{display:flex;align-items:center;gap:5px;padding-right:16px}
+.ruleline .row{flex:1;min-width:0;min-height:74px;padding-right:8px}
+.ruleline .row:after,.pick .row:after{display:none}
+.rule .read{border-top:1px solid var(--rule);font-size:.86rem}
+.rule .read .right{font-size:.86rem}
+.fallback{margin:72px 12px 28px}
+.fallback~.btn{width:80%;margin-left:auto;margin-right:auto}
+.skeleton{padding-top:22px}
+.skeleton>div{background:linear-gradient(120deg,var(--well),var(--paper));height:80px;border-radius:20px;margin-bottom:14px}
+.skeleton>div:first-child{height:174px}.skeleton>div:nth-child(2){height:52px;margin-bottom:35px}
+
+
+/* 动作面板及即时反馈 */
+.overlay{position:absolute;inset:0;display:flex;align-items:flex-end;z-index:6}
+.scrim{position:absolute;inset:0;width:100%;height:100%;background:rgba(10,11,21,.34)}
+.sheet{width:100%;position:relative;background:var(--bg);border-radius:28px 28px 0 0;box-shadow:0 -10px 60px #0c12211c;max-height:90%;overflow:auto;padding:0 var(--pad) calc(var(--bottom) + 12px);will-change:transform;overscroll-behavior:contain}
+.sheet .grip{height:30px;width:100%;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab;user-select:none}
+.grip:before{content:"";height:5px;width:38px;background:var(--dim);opacity:.55;border-radius:5px}
+.sheet h2{font-weight:640;font-size:1.27rem;letter-spacing:-.02em;margin:0 0 12px;text-align:center}
+.sheet .sheethead{position:relative;padding:4px 0 8px}
+.sheet .sheethead button{position:absolute;top:-4px;right:-4px}
+.sheet .intro{font-size:.94rem;color:var(--sub);text-align:center;line-height:1.65;margin:0 6px 18px}
+.sheet .surface+.btn{margin-top:15px}
+.sheet .btn.plain{margin-top:10px}
+.toast{position:absolute;top:calc(var(--top) + 6px);margin:0 auto;left:0;right:0;max-width:89%;width:max-content;display:flex;gap:9px;align-items:center;box-shadow:0 8px 18px #0001;padding:12px 18px;border-radius:18px;color:#fff;background:rgba(27,27,33,.95);font-size:.896rem;font-weight:520;z-index:9;pointer-events:none}
+.sheet .toast{top:14px}
+.book{max-width:calc(100% - 158px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;justify-content:start}
+.book span{overflow:hidden;text-overflow:ellipsis}
+.chrome.night:not(.clear){color:var(--ink)}
+.chrome.night:not(.clear) .spread{color:inherit}
+:root[data-theme=light] .chrome:not(.clear) .cap{color:#111;background:#ffffff6b;box-shadow:0 0 0 .6px #16161d26}
+:root[data-theme=light] .chrome:not(.clear) .cap i{background:#16161d30}
+.plain.red{color:var(--red)}
+@container(max-width:365px){
+ .phone .screen{padding-inline:13px}
+ .land{margin-left:-13px;margin-right:-13px}
+ .land .amount{font-size:11.2cqw}
+ .land .under{font-size:.84rem}
+ .land .h b{font-size:.91rem}
+ .row,.field,.read{gap:9px;padding-inline:12px}
+ .row strong,.row .cost{font-size:.96rem}
+ .summary{gap:8px;margin-inline:1px}.summary .month:after{margin-left:5px}.summary .num{font-size:.95rem}
+ .section h2{font-size:1.12rem}
+ .btn{font-size:.96rem;padding-inline:9px}
+ .distribution{padding:18px 14px;gap:14px}
+ .donut{width:100px}.donut b{font-size:1.23rem}
+ .legend>div{font-size:.81rem;gap:5px}
+ .balances b{font-size:.98rem}
+ .row .badge{width:34px;height:34px}
+ .book{margin-left:4px}
+ .nav .navtitle{width:calc(100% - 181px);font-size:.97rem}
+ .mast h1,.pagehead h1{font-size:1.68rem}
+ .graph.annual .amountlabel{font-size:.63rem}
+ .graph.annual button:last-child .amountlabel{transform:translateX(-9px)}
+ .mast .h{gap:11px}
+ .field,.read{font-size:.93rem}
+ .pair button{padding-inline:13px}
+}
+@media(max-width:520px) and (max-height:740px){
+ .phone{--bottom:max(17px,env(safe-area-inset-bottom));--top:calc(44px + max(32px,env(safe-area-inset-top)))}
+ .status{height:33px;font-size:.93rem}
+ .inputmoney{margin:4px 4px 10px}
+ .inputmoney input{height:52px}
+ .cats{row-gap:10px;margin-bottom:13px}
+ .cats button{gap:3px}
+ .cats .badge{width:38px;height:38px}
+ .numberpad{gap:5px}.numberpad button{min-height:43px}
+ .phone:has(.numberpad) .field{min-height:48px;padding-block:5px}
+ .phone:has(.numberpad) .screen{padding-bottom:calc(220px + var(--bottom))}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
+@media(prefers-reduced-transparency:reduce){.tabs,.dock,.chrome:not(.clear){background:var(--paper);backdrop-filter:none}.scrim{background:#0c0e1991}.cap{background:var(--paper)}}
+@media(prefers-contrast:more){
+ :root{--sub:var(--ink);--dim:var(--ink);--brand:#bf3613;--rule:currentColor}
+ .tabs,.chrome:not(.clear),.dock,.surface,.btn,.toggle,.sheet{background-color:var(--paper);border:1px solid currentColor}
+ .btn:not(.light,.soft,.plain,.danger){background:#b9330c}
+ .land .h b,.land .amount,.land .under{background:var(--paper);color:var(--ink);border-radius:6px;width:fit-content}
+}
+
+
+/* 快速扫读与安全区 */
+.graph.annual button:first-child .amountlabel{transform:translateX(11px)}
+.graph.annual button:last-child .amountlabel{transform:translateX(-12px)}
+.graph.annual .amountlabel{white-space:nowrap}
+.ledger .row .cost{font-weight:560;letter-spacing:.005em}
+.phone:not(:has(.dock,.tabs)):after{content:"";position:absolute;bottom:0;left:0;right:0;height:calc(var(--bottom) + 9px);pointer-events:none;background:linear-gradient(transparent,var(--bg) 65%)}
+.phone:has(.balances) .land{min-height:calc(var(--top) + 197px);padding-top:calc(var(--top) + 12px)}
+.phone:has(.balances) .section{margin-top:9px}
+.phone:has(.balances) .ledger .row{padding-block:8px;min-height:61px}
+.phone:has(.balances) .under{min-height:39px;margin-top:1px}
+.phone .row .cost small{display:block}
+.phone .field input[aria-invalid=true],.phone .inputmoney input[aria-invalid=true]{box-shadow:inset 0 -2px var(--red)}
+.phone .grow,.phone .row strong,.phone .legend>div{overflow-wrap:anywhere}
+.donut small{max-width:6em;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.tabs button:active,.toggle:active{transform:none}
+@media(max-width:520px) and (max-height:625px){
+
+ .phone:has(.numberpad) .field{padding-block:4px}
+ .numberpad button{font-size:1.2rem}
+}
+
+.date-field input[type=date]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.date-field input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.date-field span+span{color:var(--ink);font-weight:500;font-size:1rem}
+.date-field:focus-within{outline:2px solid var(--blue);outline-offset:-2px}
+
+</style>
+</head>
+<body>
+<!-- Lucide · ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ -->
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true"><defs><symbol id="i-album" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <polyline points="11 3 11 11 14 8 17 11 17 3" /></symbol>
+<symbol id="i-arrow-left-right" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4" /> <path d="M4 7h16" /> <path d="m16 21 4-4-4-4" /> <path d="M20 17H4" /></symbol>
+<symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 7h10v10" /> <path d="M7 17 17 7" /></symbol>
+<symbol id="i-baseline" viewBox="0 0 24 24"><path d="M4 20h16" /> <path d="m6 16 6-12 6 12" /> <path d="M8 12h8" /></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></symbol>
+<symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14" /> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" /></symbol>
+<symbol id="i-briefcase-business" viewBox="0 0 24 24"><path d="M12 12h.01" /> <path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /> <path d="M22 13a18.15 18.15 0 0 1-20 0" /> <rect width="20" height="14" x="2" y="6" rx="2" /></symbol>
+<symbol id="i-briefcase" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /> <rect width="20" height="14" x="2" y="6" rx="2" /></symbol>
+<symbol id="i-calendar-check" viewBox="0 0 24 24"><path d="M8 2v4" /> <path d="M16 2v4" /> <rect width="18" height="18" x="3" y="4" rx="2" /> <path d="M3 10h18" /> <path d="m9 16 2 2 4-4" /></symbol>
+<symbol id="i-calendar-clock" viewBox="0 0 24 24"><path d="M16 14v2.2l1.6 1" /> <path d="M16 2v4" /> <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" /> <path d="M3 10h5" /> <path d="M8 2v4" /> <circle cx="16" cy="16" r="6" /></symbol>
+<symbol id="i-calendar-days" viewBox="0 0 24 24"><path d="M8 2v4" /> <path d="M16 2v4" /> <rect width="18" height="18" x="3" y="4" rx="2" /> <path d="M3 10h18" /> <path d="M8 14h.01" /> <path d="M12 14h.01" /> <path d="M16 14h.01" /> <path d="M8 18h.01" /> <path d="M12 18h.01" /> <path d="M16 18h.01" /></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><path d="M8 2v4" /> <path d="M16 2v4" /> <rect width="18" height="18" x="3" y="4" rx="2" /> <path d="M3 10h18" /></symbol>
+<symbol id="i-camera-off" viewBox="0 0 24 24"><path d="M14.564 14.558a3 3 0 1 1-4.122-4.121" /> <path d="m2 2 20 20" /> <path d="M20 20H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 .819-.175" /> <path d="M9.695 4.024A2 2 0 0 1 10.004 4h3.993a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v7.344" /></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></symbol>
+<symbol id="i-car" viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" /> <circle cx="7" cy="17" r="2" /> <path d="M9 17h6" /> <circle cx="17" cy="17" r="2" /></symbol>
+<symbol id="i-chart-column" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M18 17V9" /> <path d="M13 17V5" /> <path d="M8 17v-3" /></symbol>
+<symbol id="i-chart-no-axes-column" viewBox="0 0 24 24"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></symbol>
+<symbol id="i-chart-no-axes-combined" viewBox="0 0 24 24"><path d="M12 16v5" /> <path d="M16 14.639V21" /> <path d="M20 10.656V21" /> <path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15" /> <path d="M4 18.463V21" /> <path d="M8 14.656V21" /></symbol>
+<symbol id="i-chart-pie" viewBox="0 0 24 24"><path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z" /> <path d="M21.21 15.89A10 10 0 1 1 8 2.83" /></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+<symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <line x1="12" x2="12" y1="8" y2="12" /> <line x1="12" x2="12.01" y1="16" y2="16" /></symbol>
+<symbol id="i-circle-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="m15 9-6 6" /> <path d="m9 9 6 6" /></symbol>
+<symbol id="i-clipboard-paste" viewBox="0 0 24 24"><path d="M11 14h10" /> <path d="M16 4h2a2 2 0 0 1 2 2v1.344" /> <path d="m17 18 4-4-4-4" /> <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" /> <rect x="8" y="2" width="8" height="4" rx="1" /></symbol>
+<symbol id="i-clock-3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6h4" /></symbol>
+<symbol id="i-coffee" viewBox="0 0 24 24"><path d="M10 2v2" /> <path d="M14 2v2" /> <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1" /> <path d="M6 2v2" /></symbol>
+<symbol id="i-columns-3" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /> <path d="M15 3v18" /></symbol>
+<symbol id="i-copy-check" viewBox="0 0 24 24"><path d="m12 15 2 2 4-4" /> <rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol>
+<symbol id="i-credit-card" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /></symbol>
+<symbol id="i-crown" viewBox="0 0 24 24"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" /> <path d="M5 21h14" /></symbol>
+<symbol id="i-currency" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /> <line x1="3" x2="6" y1="3" y2="6" /> <line x1="21" x2="18" y1="3" y2="6" /> <line x1="3" x2="6" y1="21" y2="18" /> <line x1="21" x2="18" y1="21" y2="18" /></symbol>
+<symbol id="i-delete" viewBox="0 0 24 24"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z" /> <path d="m12 9 6 6" /> <path d="m18 9-6 6" /></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></symbol>
+<symbol id="i-file-archive" viewBox="0 0 24 24"><path d="M13.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v11.5" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 12v-1" /> <path d="M8 18v-2" /> <path d="M8 7V6" /> <circle cx="8" cy="20" r="2" /></symbol>
+<symbol id="i-file-spreadsheet" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 13h2" /> <path d="M14 13h2" /> <path d="M8 17h2" /> <path d="M14 17h2" /></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></symbol>
+<symbol id="i-file-up" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M12 12v6" /> <path d="m15 15-3-3-3 3" /></symbol>
+<symbol id="i-file-warning" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></symbol>
+<symbol id="i-file-x" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="m14.5 12.5-5 5" /> <path d="m9.5 12.5 5 5" /></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z" /></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" /></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /> <path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" /></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></symbol>
+<symbol id="i-goal" viewBox="0 0 24 24"><path d="M12 13V2l8 4-8 4" /> <path d="M20.561 10.222a9 9 0 1 1-12.55-5.29" /> <path d="M8.002 9.997a5 5 0 1 0 8.9 2.02" /></symbol>
+<symbol id="i-graduation-cap" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /> <path d="M22 10v6" /> <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></symbol>
+<symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol>
+<symbol id="i-images" viewBox="0 0 24 24"><path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16" /> <path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2" /> <circle cx="13" cy="7" r="1" fill="currentColor" /> <rect x="8" y="2" width="14" height="14" rx="2" /></symbol>
+<symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v12" /> <path d="m8 11 4 4 4-4" /> <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4" /></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12" /> <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 16v-4" /> <path d="M12 8h.01" /></symbol>
+<symbol id="i-landmark" viewBox="0 0 24 24"><path d="M10 18v-7" /> <path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z" /> <path d="M14 18v-7" /> <path d="M18 18v-7" /> <path d="M3 22h18" /> <path d="M6 18v-7" /></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></symbol>
+<symbol id="i-layout-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1" /> <rect width="7" height="7" x="14" y="3" rx="1" /> <rect width="7" height="7" x="14" y="14" rx="1" /> <rect width="7" height="7" x="3" y="14" rx="1" /></symbol>
+<symbol id="i-lightbulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /> <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></symbol>
+<symbol id="i-list-checks" viewBox="0 0 24 24"><path d="M13 5h8" /> <path d="M13 12h8" /> <path d="M13 19h8" /> <path d="m3 17 2 2 4-4" /> <path d="m3 7 2 2 4-4" /></symbol>
+<symbol id="i-list-filter" viewBox="0 0 24 24"><path d="M2 5h20" /> <path d="M6 12h12" /> <path d="M9 19h6" /></symbol>
+<symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 2v4" /> <path d="m16.2 7.8 2.9-2.9" /> <path d="M18 12h4" /> <path d="m16.2 16.2 2.9 2.9" /> <path d="M12 18v4" /> <path d="m4.9 19.1 2.9-2.9" /> <path d="M2 12h4" /> <path d="m4.9 4.9 2.9 2.9" /></symbol>
+<symbol id="i-lock-keyhole" viewBox="0 0 24 24"><circle cx="12" cy="16" r="1" /> <rect x="3" y="10" width="18" height="12" rx="2" /> <path d="M7 10V7a5 5 0 0 1 10 0v3" /></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h16" /> <path d="M4 12h16" /> <path d="M4 19h16" /></symbol>
+<symbol id="i-message-circle" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></symbol>
+<symbol id="i-music-2" viewBox="0 0 24 24"><circle cx="8" cy="18" r="4" /> <path d="M12 18V2l7 4" /></symbol>
+<symbol id="i-option" viewBox="0 0 24 24"><path d="M14 3h7" /> <path d="M3 3h5.28a1 1 0 0 1 .948.684l5.544 16.632a1 1 0 0 0 .949.684H21" /></symbol>
+<symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" /></symbol>
+<symbol id="i-pen-line" viewBox="0 0 24 24"><path d="M13 21h8" /> <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /></symbol>
+<symbol id="i-piggy-bank" viewBox="0 0 24 24"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z" /> <path d="M16 10h.01" /> <path d="M2 8v1a2 2 0 0 0 2 2h1" /></symbol>
+<symbol id="i-plane" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" /></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="M12 5v14" /></symbol>
+<symbol id="i-receipt-text" viewBox="0 0 24 24"><path d="M13 16H8" /> <path d="M14 8H8" /> <path d="M16 12H8" /> <path d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z" /></symbol>
+<symbol id="i-recycle" viewBox="0 0 24 24"><path d="M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5" /> <path d="M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12" /> <path d="m14 16-3 3 3 3" /> <path d="M8.293 13.596 7.196 9.5 3.1 10.598" /> <path d="m9.344 5.811 1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843" /> <path d="m13.378 9.633 4.096 1.098 1.097-4.096" /></symbol>
+<symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></symbol>
+<symbol id="i-scan-line" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" /> <path d="M7 12h10" /></symbol>
+<symbol id="i-scan-text" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" /> <path d="M7 8h8" /> <path d="M7 12h10" /> <path d="M7 16h6" /></symbol>
+<symbol id="i-scroll" viewBox="0 0 24 24"><path d="M19 17V5a2 2 0 0 0-2-2H4" /> <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" /></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></symbol>
+<symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></symbol>
+<symbol id="i-shopping-bag" viewBox="0 0 24 24"><path d="M16 10a4 4 0 0 1-8 0" /> <path d="M3.103 6.034h17.794" /> <path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z" /></symbol>
+<symbol id="i-shopping-basket" viewBox="0 0 24 24"><path d="m15 11-1 9" /> <path d="m19 11-4-7" /> <path d="M2 11h20" /> <path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4" /> <path d="M4.5 15.5h15" /> <path d="m5 11 4-7" /> <path d="m9 11 1 9" /></symbol>
+<symbol id="i-square-pen" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /> <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" /></symbol>
+<symbol id="i-store" viewBox="0 0 24 24"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" /></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" /> <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+<symbol id="i-tags" viewBox="0 0 24 24"><path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z" /> <path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193" /> <circle cx="10.5" cy="6.5" r=".5" fill="currentColor" /></symbol>
+<symbol id="i-text" viewBox="0 0 24 24"><path d="M21 5H3" /> <path d="M15 12H3" /> <path d="M17 19H3" /></symbol>
+<symbol id="i-timeline" viewBox="0 0 24 24"><path d="M4 12h.01" /> <path d="M4 16h.01" /> <path d="M4 20h.01" /> <path d="M4 4h.01" /> <path d="M4 8h.01" /> <path d="M9.414 13.414a2 2 0 0 0 1.414.586H19a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-8.172a2 2 0 0 0-1.414.586L8 12z" /> <path d="M9.414 21.414a2 2 0 0 0 1.414.586H19a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-8.172a2 2 0 0 0-1.414.586L8 20z" /> <path d="M9.414 5.414A2 2 0 0 0 10.828 6H19a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1h-8.172a2 2 0 0 0-1.414.586L8 4z" /></symbol>
+<symbol id="i-tram-front" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="3" rx="2" /> <path d="M4 11h16" /> <path d="M12 3v8" /> <path d="m8 19-2 3" /> <path d="m18 22-2-3" /> <path d="M8 15h.01" /> <path d="M16 15h.01" /></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></symbol>
+<symbol id="i-umbrella" viewBox="0 0 24 24"><path d="M12 13v7a2 2 0 0 0 4 0" /> <path d="M12 2v2" /> <path d="M20.992 13a1 1 0 0 0 .97-1.274 10.284 10.284 0 0 0-19.923 0A1 1 0 0 0 3 13z" /></symbol>
+<symbol id="i-user-round-minus" viewBox="0 0 24 24"><path d="M2 21a8 8 0 0 1 13.292-6" /> <circle cx="10" cy="8" r="5" /> <path d="M22 19h-6" /></symbol>
+<symbol id="i-user-round-plus" viewBox="0 0 24 24"><path d="M2 21a8 8 0 0 1 13.292-6" /> <circle cx="10" cy="8" r="5" /> <path d="M19 16v6" /> <path d="M22 19h-6" /></symbol>
+<symbol id="i-user-round" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5" /> <path d="M20 21a8 8 0 0 0-16 0" /></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></symbol>
+<symbol id="i-utensils" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" /> <path d="M7 2v20" /> <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" /></symbol>
+<symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></symbol>
+<symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /> <path d="M5 12.859a10 10 0 0 1 5.17-2.69" /> <path d="M19 12.859a10 10 0 0 0-2.007-1.523" /> <path d="M2 8.82a15 15 0 0 1 4.177-2.643" /> <path d="M22 8.82a15 15 0 0 0-11.288-3.764" /> <path d="m2 2 20 20" /></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol></defs></svg>
+<div id="app"></div>
+<script>
+'use strict'
+const $=selector=>document.querySelector(selector)
+const $$=selector=>[...document.querySelectorAll(selector)]
+const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
+const money=fen=>(fen/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
+const yuan=n=>'¥'+money(n)
+const cents=x=>Math.round(Number(x)*100)
+const fmt=n=>n.toLocaleString('zh-CN')
+const icon=(name,size=20)=>`<svg class="ic" style="--i:${size}px" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-${name}"/></svg>`
+const arrow=`<span class="chev">${icon('chevron-right',16)}</span>`
+const initial={
+  book:'我的账本',private:false,pick:'控制某类支出',kind:'个人账本',name:'我的账本',income:'15000',fixed:'4800',saving:'3000',week:true,due:false,
+  selected:[],manual:'',merchant:'',category:'餐饮',account:'微信钱包',filter:'全部',tempFilter:'全部',day:15,bar:5,year:10,
+  scope:'个人资料',retention:'识别完成后删除',action:'工作日带两次午饭',entry:0,accepted:false,added:[],removed:[],paid:100000,
+  access:'编辑者',source:'微信账单',skip:[3],recovered:[],uploads:2
+}
+let v=structuredClone(initial)
+const button=(label,to,cls='',attrs='')=>`<button type="button" data-to="${esc(to)}" class="${cls}" ${attrs}>${label}</button>`
+const ib=(name,to,title,cls='iconbtn',size=21)=>button(icon(name,size),to,cls,`aria-label="${title}" title="${title}"`)
+const btn=(label,to,cls='',name='',attrs='')=>button(`${name?icon(name,21):''}${label}`,to,`btn ${cls}`,attrs)
+const link=(label,to)=>button(`${label}${icon('chevron-right',15)}`,to,'link')
+const badge=(name,color='orange',shape='')=>`<span class="badge ${color} ${shape}">${icon(name,shape==='sq'?19:20)}</span>`
+const bank=(name,tone)=>`<span class="badge bank" style="--tone:${tone}">${icon(name,21)}</span>`
+const surface=(body,cls='')=>`<div class="surface ${cls}">${body}</div>`
+const title=(name,copy='')=>`<div class="pagehead"><h1>${name}</h1>${copy?`<p>${copy}</p>`:''}</div>`
+const section=(name,action='',to='',cls='')=>`<div class="section ${cls}"><h2>${name}</h2>${to?link(action,to):action}</div>`
+const note=text=>`<p class="note">${text}</p>`
+const foot=(text,ico='lock-keyhole')=>`<div class="foot">${icon(ico,15)}${text}</div>`
+const tag=(text,color='orange')=>`<span class="tag ${color}">${text}</span>`
+const info=(text,warn=false)=>`<div class="${warn?'warning':'notice'}">${icon(warn?'triangle-alert':'info',18)}<span>${text}</span></div>`
+const tick=on=>`<span class="tick ${on?'yes':''}">${icon('check',14)}</span>`
+const bigicon=(ico,color='orange')=>`<div class="largeicon ${color}">${icon(ico,35)}</div>`
+const cost=(label,cls='')=>`<span class="cost ${cls}">${label}</span>`
+const read=(label,val)=>`<div class="read"><span class="sub">${label}</span><span class="right">${val}</span></div>`
+const details=(name,inside)=>`<details class="surface detail"><summary>${name}${icon('chevron-down',18)}</summary>${inside}</details>`
+const metric=(name,amount,body='',cls='')=>surface(`<p>${name}</p><strong>${amount}</strong>${body}`,'metric '+cls)
+const bar=(percent,color='orange')=>`<div class="track"><span class="${color}" style="width:${Math.max(0,Math.min(100,percent))}%"></span></div>`
+function row(name,desc='',to='',lead='',right='',cls=''){
+  const body=`${lead}<div class="grow"><strong>${name}</strong>${desc?`<small>${desc}</small>`:''}</div>${right}${to&&!right?arrow:''}`
+  return to?button(body,to,'row '+cls):`<div class="row ${cls}">${body}</div>`
+}
+const item=(name,to,ic,color='orange',desc='',tail='')=>row(name,desc,to,ic?badge(ic,color,'sq'):'',tail?`<span class="rtext">${tail}</span>${arrow}`:'')
+const option=(name,desc,to,selected,lead='')=>row(name,desc,to,lead,tick(selected),'option')
+const toggle=(key,name,def=false)=>button('',`toggle:${key}`,'toggle',`role="switch" aria-label="${name}" aria-checked="${v[key]??def}"`)
+const setting=(name,desc,key,def=false,lead='')=>row(name,desc,'',lead,toggle(key,name,def))
+const dateText=value=>value?value.replace(/^(\d{4})-0?(\d+)-0?(\d+)$/, '$1 年 $2 月 $3 日'):''
+const field=(name,key,def='',hint='',type='text',extra='')=>type==='date'?
+  `<label class="field date-field"><span>${name}</span><span>${esc(dateText(v[key]??def)||hint)}</span>${arrow}<input type="date" data-key="${key}" aria-label="${name}" value="${esc(v[key]??def)}" placeholder="${hint}"></label>`:`<label class="field"><span>${name}</span><input aria-label="${name}" data-key="${key}" value="${esc(v[key]??def)}" placeholder="${esc(hint)}" ${type==='money'?'inputmode="decimal" data-money="true"':`type="${type}"`} ${extra}></label>`
+const select=(name,key,options,def)=>`<label class="field"><span>${name}</span><select aria-label="${name}" data-key="${key}">${options.map(o=>`<option${o===(v[key]??def)?' selected':''}>${esc(o)}</option>`).join('')}</select>${arrow}</label>`
+const memo=(key,def,hint,max=300)=>`<textarea aria-label="${hint}" class="memo" maxlength="${max}" placeholder="${hint}" data-key="${key}">${esc(v[key]??def)}</textarea>`
+const seg=(list,current)=>`<div class="seg">${list.map(([name,to])=>button(name,to,current===to?'on':'',current===to?'aria-current="true"':'')).join('')}</div>`
+const tabInfo=[['today','今天','house'],['transactions','每一笔','receipt-text'],['weekly','周刊','chart-no-axes-column'],['assets','家底','wallet']]
+function tabs(active){
+  return `<nav class="tabs" aria-label="主导航">${tabInfo.map(([id,label,ic])=>button(icon(ic,25)+label,id,id===active?'active':'',id===active?'aria-current="page"':'')).join('')}</nav>`
+}
+function nav(title,tab,scenic,night){
+  const left=tab==='today'||tab==='assets'?button(`${mark()}<span>${esc(v.book)}</span>${icon('chevron-down',16)}`,'books','book'):tab?'':ib('chevron-left','back','返回','iconbtn',26)
+  const right=tab==='today'?ib('settings','settings','设置'):tab==='assets'?ib('users','family','家庭成员'):''
+  return `<header class="chrome ${scenic?'scenic clear':''} ${night?'night':''}">${status()}<div class="nav">${left}<div class="navtitle">${title}</div><div class="spread">${right}<div class="cap">${ib('ellipsis','@menu','预览选项','',23)}<i></i>${button('<span class="close"></span>','@gallery','','aria-label="退出预览"')}</div></div></div></header>`
+}
+function page(name,body,dock='',tab='',cls='',landscape=''){
+  return `<div class="phone">${nav(name,tab,landscape,landscape==='dusk')}<main class="screen ${tab?'root':''} ${dock?'formpage':''} ${cls}">${body}</main>${tab?tabs(tab):dock?`<footer class="dock">${dock}</footer>`:''}<div class="indicator"></div></div>`
+}
+const mast=(name,actions='')=>`<div class="mast"><h1>${name}</h1><div class="h">${actions}</div></div>`
+const roundAdd=(to,title)=>ib('plus',to,title,'round hot',22)
+const themeDark=()=>document.documentElement.dataset.theme==='dark'
+const landscape=mode=>`<div class="art">${art[mode]}</div>`
+const mask=(value)=>v.private?'••••••':value
+function amount(n){
+  const [value,fraction]=money(n).split('.')
+  return v.private?'••••••':`<span class="yuan">¥</span>${value}<span class="fen">.${fraction}</span>`
+}
+const eye=()=>ib(v.private?'eye-off':'eye','!hide',v.private?'显示金额':'隐藏金额','eye',18)
+const categories=['餐饮','购物','交通','居住','娱乐','日用','其他']
+const accounts=['微信钱包','招行储蓄卡','建行储蓄卡','支付宝']
+const icons=Object.assign(Object.create(null),{日用:['package','blue'],餐饮:['utensils','orange'],咖啡:['coffee','yellow'],购物:['shopping-bag','violet'],交通:['tram-front','blue'],居住:['house','aqua'],娱乐:['music-2','violet'],收入:['briefcase-business','green'],其他:['ellipsis','sub'],买菜:['shopping-basket','green'],退货退款:['rotate-ccw','green']})
+const categoryBadge=label=>badge(...(icons[label]||icons.其他))
+const records=[
+ ['盒马鲜生','餐饮',6860,'18:42',15,'微信钱包','买菜'],['Manner Coffee','餐饮',3200,'14:26',15,'支付宝','咖啡'],['地铁出行','交通',800,'08:35',15,'微信钱包'],
+ ['优衣库','购物',18900,'17:04',14,'招行储蓄卡'],['小满手工面','餐饮',3000,'12:26',14,'微信钱包'],
+ ['滴滴出行','交通',6500,'21:32',13,'支付宝'],['山野食堂','餐饮',6700,'19:20',13,'微信钱包'],
+ ['午间简餐','餐饮',7800,'12:22',12,'微信钱包'],['隔壁书店','购物',6300,'17:40',11,'支付宝'],['咖喱工房','餐饮',6300,'13:06',11,'支付宝'],['机场快线','交通',2400,'07:40',11,'微信钱包'],['出租车','交通',5600,'19:40',10,'支付宝'],['视频年费','其他',10000,'18:53',9,'微信钱包'],['公交出行','交通',300,'09:03',9,'微信钱包'],
+ ['房屋清洁','居住',18000,'13:30',8,'支付宝'],['周末家庭聚餐','餐饮',73000,'18:20',7,'微信钱包'],['冬季外套','购物',54000,'17:41',6,'支付宝'],['工资入账','收入',1500000,'09:30',5,'招行储蓄卡'],['城际列车','交通',16500,'14:32',3,'支付宝'],['宽带续费','其他',19000,'10:32',1,'微信钱包']
+]
+function liveRecords(){return [...v.added,...records].map((r,i)=>({r,i})).filter(x=>!v.removed.includes(x.i)).sort((a,b)=>b.r[4]-a.r[4])}
+function transaction({r,i},time=false){
+  const [name,cat,fen,at,day,acct,pic]=r,inc=cat==='收入'
+  return row(esc(name),`${esc(cat)} · ${time?at:`${day===15?'今天':'11 月 '+day+' 日'} ${at}`}`,`entry:${i}`,categoryBadge(pic||cat),cost(mask(`${inc?'+':'−'}${yuan(fen)}`),inc?'green':''))
+}
+const totalOf=(list,income=false)=>list.reduce((s,{r})=>s+((r[1]==='收入')===income?r[2]:0),0)
+const monthSpent=()=>totalOf(liveRecords())
+const income=()=>totalOf(liveRecords(),true)
+const weekRecords=()=>liveRecords().filter(({r})=>r[4]>=9)
+const weekSpent=()=>totalOf(weekRecords())
+function byCategory(list){
+  const colors={餐饮:'#ff6834',购物:'#9975ee',交通:'#539aff',居住:'#eeb048',其他:'#38b99f',娱乐:'#bf83dd'}
+  const map=new Map()
+  for(const {r} of list)if(r[1]!=='收入')map.set(r[1],(map.get(r[1])||0)+r[2])
+  return [...map].map(([name,n])=>[esc(name),n,Object.hasOwn(colors,name)?colors[name]:'#72b5cf']).sort((a,b)=>b[1]-a[1])
+}
+const pendingAmount=()=>228000-v.paid
+const available=()=>1500000-480000-300000-monthSpent()-pendingAmount()
+function today(){
+  const mode=themeDark()?'dusk':'dawn'
+  const hero=`<div class="land ${mode}">${landscape(mode)}<div class="h"><b>本月可安排</b>${eye()}</div>${button(amount(available())+icon('chevron-right',20),'balance','amount')}<p class="under">本周支出 <b class="num">${mask(yuan(weekSpent()))}</b></p></div>`
+  const shortcuts=`<div class="shortcuts">${btn('记一笔','manual','','plus')}${btn('凭证识别','capture','light','scan-line')}</div>`
+  const tasks=(v.uploads?item('识别结果待确认','inbox','scan-text','orange','',v.uploads+' 笔'):'')+(pendingAmount()?item('招行信用卡还款','statement','credit-card','blue','','明天到期'):'')
+  return page('',hero+shortcuts+(tasks?section('待处理')+surface(tasks,'tohandle'):'')+section('最近流水','全部','transactions')+surface(liveRecords().slice(0,3).map(x=>transaction(x)).join(''),'ledger'),'', 'today','front',mode)
+}
+function flowTop(current){
+  return mast('每一笔',ib('folder-open','@ledger','导入与回收站','round')+roundAdd('manual','新增流水'))+seg([['流水','transactions'],['待确认'+(!v.occurrence?'<em></em>':''),'pending'],['周期账','rules-time'],['日历','calendar']],current)
+}
+function transactions(){
+  let list=liveRecords()
+  if(v.filter!=='全部')list=list.filter(({r})=>r[1]===v.filter)
+  let text=flowTop('transactions')+`<div class="summary">${button('11 月'+icon('chevron-down',16),'calendar','month')}<div class="monthline"><small>支出</small><div class="num">${mask(yuan(totalOf(list)))}</div></div><div class="monthline"><small>收入</small><div class="num green">${mask(yuan(totalOf(list,true)))}</div></div>${ib('list-filter','filter','筛选流水','iconbtn',22)}</div>`
+  if(v.filter!=='全部')text+=button(esc(v.filter)+icon('x',14),'!resetFilter','quick mt')
+  for(const day of [...new Set(list.map(x=>x.r[4]))]){
+    const items=list.filter(x=>x.r[4]===day),total=items.reduce((sum,{r})=>sum+(r[1]==='收入'?r[2]:-r[2]),0)
+    text+=`<div class="listday"><span><b>${day===15?'今天':day===14?'昨天':'11 月 '+day+' 日'}</b>　周${'日一二三四五六'[(day-1)%7]}</span><span>${total>0?'收':'支'} ${mask(yuan(Math.abs(total)))}</span></div>`+surface(items.map(x=>transaction(x,true)).join(''),'ledger')
+  }
+  return page('',text+foot('本月流水已全部显示','list-checks'),'','transactions')
+}
+function chart(data,labels,key,cls=''){
+  const max=Math.max(1,...data)
+  return `<div class="graph ${cls}">${data.map((n,i)=>{
+    const on=v[key]===i
+    return button(`${on?`<span class="amountlabel">${fmt(n)}</span>`:''}<i style="height:${n*60/max}%"></i><small>${labels[i]}</small>`,`set:${key}:${i}`,on?'selected':'',`aria-label="${labels[i]} ${n}元" aria-pressed="${on}"`)
+  }).join('')}</div>`
+}
+function ring(data,label){
+  const total=data.reduce((a,e)=>a+e[1],0)
+  let offset=0
+  const parts=data.map(([,n,c])=>{
+    const start=offset
+    offset+=n*100/total
+    return `${c} ${start}% ${offset-.7}%,var(--paper) ${offset-.7}% ${offset}%`
+  })
+  return `<div class="donut" style="--parts:${parts.join(',')}"><div><small>${label}</small><b>${Math.round(data[0][1]*100/total)}%</b></div></div>`
+}
+function legend(data){
+  const total=data.reduce((a,e)=>a+e[1],0)
+  return `<div class="legend">${data.map(([cat,val,color])=>`<div><i class="dot" style="color:${color}"></i>${cat}<small>${Math.round(val/total*100)}%</small><b class="num">${yuan(val)}</b></div>`).join('')}</div>`
+}
+function weekly(){
+  const spending=byCategory(weekRecords())
+  const days=[9,10,11,12,13,14,15].map(day=>totalOf(weekRecords().filter(({r})=>r[4]===day))/100)
+  const changeRate=Math.round((weekSpent()/96000-1)*100)
+  const limit=budgets.reduce((sum,row)=>sum+row[1],0)
+  const saved=goals.reduce((sum,row)=>sum+row[2],0)
+  const body=mast('周刊',button('11 月 9 日 – 15 日'+icon('chevron-down',15),'reports','link'))+
+    surface(`<div class="between"><b class="sub">本周支出</b>${tag((changeRate<=0?'↓ ':'↑ ')+Math.abs(changeRate)+'% 较上周',changeRate<=0?'green':'orange')}</div><div class="num">${yuan(weekSpent())}</div>`+chart(days,'一二三四五六日','bar'),'weekpanel')+
+    button(`${icon('lightbulb',21)}<div class="grow"><small class="brand">下周行动</small><b>${esc(v.action)}</b></div>${arrow}`,'action','actionbar brand')+
+    section('支出分布','分类报表','category')+surface(spending.length?ring(spending,spending[0][0]+'占比')+legend(spending.slice(0,4)):'暂无已确认支出','distribution')+
+    section('我的计划','更多报表','reports')+
+    `<div class="pair">${button(`<div class="h"><span class="orange">${icon('chart-pie')}</span>本月预算</div><span class="num">${yuan(limit-monthSpent())}</span><small>剩余可用</small>`,'budgets')}${button(`<div class="h"><span class="blue">${icon('flag')}</span>储蓄目标</div><span class="num">¥${fmt(saved/100)}</span><small>已存入 · ${goals.length} 个目标</small>`,'goals')}</div>`
+  return page('',body,'','weekly')
+}
+const wallets=[['招商银行','储蓄卡 · 6829',2832000,'#e23e46','landmark'],['建设银行','储蓄卡 · 9081',960000,'#356bdb','landmark'],['微信钱包','零钱',432000,'#16b66b','message-circle'],['支付宝','余额',144000,'#1c8eef','wallet']]
+function assets(){
+  const total=wallets.reduce((s,r,i)=>s+(v['inNet'+i]===false?0:r[2]),0)
+  const debt=(v.loanRemoved?0:cents(v.principal||'12000'))+pendingAmount()
+  const hero=`<div class="land dusk">${landscape('dusk')}<div class="h"><b>净资产</b>${eye()}</div><div class="amount">${amount(total-debt)}</div>${button('资金时间线'+icon('chevron-right',16),'timeline','under')}</div>`
+  const balances=surface(`<div><small><i class="dot green"></i>总资产</small><b class="num">${mask(yuan(total))}</b></div><div><small><i class="dot orange"></i>总负债</small><b class="num">${mask(yuan(debt))}</b></div>`,'balances')
+  const accounts=surface(wallets.map(([name,desc,n,c,ic],i)=>row(esc(name),v['inNet'+i]===false?'未计入净资产':desc,`acct:${i}`,bank(ic,c),cost(mask(yuan(n))))).join(''),'ledger')
+  const liability=surface(row('招商银行信用卡',pendingAmount()?'11 月 16 日到期':'已还清','statement',bank('credit-card','#ed6755'),cost(mask(yuan(pendingAmount()))))+(!v.loanRemoved?row(esc(v.loanTitle||'助学贷款'),v.dueAt?esc(v.dueAt)+' 到期':'11 月 22 日到期','loan',bank('graduation-cap','#8776cf'),cost(mask(yuan(cents(v.principal||'12000'))))):''),'ledger')
+  return page('',hero+balances+section('我的账户',button(icon('plus',16)+'添加','add-account','link brand'))+accounts+section('信用卡与贷款','管理','liabilities')+liability,'','assets','front','dusk')
+}
+
+
+// 图形与纸纹。每次绘制使用相同的种子，插图在画板及交互预览中保持一致。
+function mark(){
+  return `<svg class="mark" aria-hidden="true" viewBox="0 0 48 48"><rect x="0" y="0" width="48" height="48" rx="13" fill="url(#persimmon)"/><circle cx="25" cy="18.5" r="9.3" fill="#fff7cf"/><path d="M5 33Q14 19 27 26T44 27L44 38L5 40Z" fill="#ffab68"/><path d="M4 33C18 38 26 20 44 25C29 26 29 41 7 38Z" fill="white"/></svg>`
+}
+function status(){
+  return `<div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 77 16" fill="currentColor"><rect y="9" width="3.5" height="5" rx="1"/><rect x="5" y="6.5" width="3.5" height="7.5" rx="1"/><rect x="10" y="4" width="3.5" height="10" rx="1"/><rect x="15" y="1.5" width="3.5" height="12.5" rx="1"/><path d="M24 5Q33 -2.5 42 5L40 7Q33 1.5 26 7ZM27.5 8.5Q33 4 38.5 8.5L36.5 10.6Q33 8 29.5 10.6ZM31 12Q33 10.3 35 12L33 14.5Z"/><rect x="48" y="1.7" width="24.5" height="12.6" rx="3.6" stroke="currentColor" stroke-opacity=".4" fill="none"/><rect x="49.6" y="3.3" width="21.3" height="9.4" rx="2.3"/><path opacity=".5" d="M74 6q4 2 0 4Z"/></svg></div>`
+}
+function grain(){
+  const c=document.createElement('canvas'),ctx=c.getContext('2d')
+  c.width=c.height=190
+  const p=ctx.createImageData(190,190)
+  let a=17
+  for(let i=0;i<p.data.length;i+=4) {
+    a=a*16807%2147483647
+    p.data[i]=p.data[i+1]=p.data[i+2]=a%256
+    p.data[i+3]=255
+  }
+  ctx.putImageData(p,0,0)
+  document.documentElement.style.setProperty('--grain',`url(${c.toDataURL()})`)
+}
+function horizon(night=false){
+  const id=night?'dusk':'dawn'
+  const hills=night?['#aa9cc9','#827fba','#686fae','#515f9c','#364e86','#263968','#18254a']:['#ffbf86','#ffa260','#f78a51','#e67146','#ce533b','#ad3b35','#752b32']
+  let a=238
+  const rand=()=>((a=a*16807%2147483647)/2147483647)
+  const many=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('')
+  const url=x=>`url(#${id}-${x})`
+  function ridge(points,tint,distortion=1) {
+    const edge=points.map(([x,y],i)=>{
+      if(i===0)return `M${x} ${y}`
+      const [u,v]=points[i-1],steps=Math.ceil((x-u)*.7)
+      return many(steps,j=>{
+        const k=(j+1)/steps
+        return `L${(u+(x-u)*k).toFixed(1)} ${(v+(y-v)*k+(rand()-.5)*distortion).toFixed(1)}`
+      })
+    }).join('')
+    return `<path fill="${hills[tint]}" d="${edge}V320H0Z"/>`
+  }
+  const pinetree=(x,y,h)=>`<path fill="${hills[6]}" d="M${x} ${y}l${-h*.16} 0  ${h*.078} ${-h*.28}h${-h*.042}l${h*.067} ${-h*.26}h${-h*.02}L${x} ${y-h}l${h*.093} ${h*.51}h${-h*.04}l${h*.08} ${h*.25}h${-h*.042}l${h*.071} ${h*.24}z"/>`
+  return `<svg viewBox="0 0 390 320" preserveAspectRatio="none" aria-hidden="true">
+  <rect width="390" height="320" fill="${url('sky')}"/>
+  <ellipse cx="308" cy="178" rx="178" ry="168" fill="${url('light')}"/>
+  <g fill="white">${night?many(55,()=>`<circle cx="${Math.floor(rand()*400)}" cy="${Math.floor(rand()*175)}" r="${.28+rand()*.68}" opacity="${rand()*.75+.15}"/>`)+`<path d="M205 128l56 -29 -55 30z" opacity=".62"/>`:''}
+  <circle cx="308" cy="171" r="${night?26:40}" fill="${night?'#fffbe8':'#ffffe6'}"/>
+  ${many(13,()=>`<ellipse cx="${Math.floor(rand()*515)}" cy="${146+Math.floor(rand()*68)}" rx="${Math.floor(10+rand()*42)}" ry="${rand()*1.6}" opacity="${.04+rand()*.34}"/>`)}</g>
+  ${ridge([[0,207],[32,211],[87,210],[119,222],[136,218],[178,229],[211,220],[228,222],[254,209],[266,211],[283,202],[288,204],[313,195],[320,200],[336,196],[352,187],[360,187],[390,166]],0,2)}
+  ${ridge([[0,221],[41,211],[69,224],[141,217],[191,231],[214,217],[248,211],[263,214],[277,208],[302,221],[344,210],[390,215]],1,1.9)}
+  ${ridge([[0,217],[42,234],[82,237],[127,242],[212,240],[265,232],[284,222],[308,219],[324,210],[335,211],[343,206],[361,201],[378,190],[390,192]],2,2.1)}
+  ${ridge([[0,223],[55,243],[132,257],[257,242],[318,228],[330,224],[344,224],[362,216],[372,215],[390,204]],3)}
+  <path fill="${url('lake')}" d="M0 238H390V320H0Z"/>
+  <g fill="#fff7d9">${many(93,()=>{const y=rand()*70;return `<ellipse cx="${308+(rand()-.5)*(y*.65+18)}" cy="${238+y}" rx="${rand()*11+.4}" ry="${rand()*.68}" opacity="${rand()*.76}"/>`})}
+  ${many(31,()=>`<ellipse cx="${Math.floor(rand()*390)}" cy="${239+rand()*62}" rx="${rand()*29+4}" ry="${rand()*.62+.2}" opacity=".47"/>`)}</g>
+  <path d="M0 214 Q42 207 97 233T209 253L0 268Z" fill="${hills[3]}"/>
+  <path d="M0 222 Q41 233 79 238T167 261L0 273Z" fill="${hills[4]}"/>
+  <path d="M390 216L378 219L352 234L334 238L323 243L390 244Z" fill="${hills[4]}"/>
+  <path d="M390 222L368 235L346 242L335 245L390 245Z" fill="${hills[5]}"/>
+  <path fill="${url('mist')}" d="M0 0H390V320H0Z"/>
+  <g fill="${hills[6]}"><path d="M257 254h17l-3.4 2h-11Z"/><path fill="#fffce9" d="M266 236v17h-8Z"/><path d="M267 238v15h5Z"/></g>
+  <g fill="${hills[6]}" opacity=".19"><path d="M259 257h12l-2 1h-9Z"/><path d="M262 259h6v.8h-6z"/></g>
+  <path d="M0 252Q38 251 109 277T246 309H0ZM390 250Q343 274 310 276L216 320H390Z" fill="${hills[5]}" opacity=".7"/>
+  ${many(39,i=>pinetree(392-i*1.2,268+i*.47,6+rand()*(35-i*.7)))}
+  <path d="M391 253L333 277Q312 281 296 289L210 320H391Z" fill="${hills[6]}"/>
+  <path d="M0 258Q52 263 110 292T204 320H0Z" fill="${hills[5]}"/>
+  ${night?'':`<g stroke="#913729" stroke-width="1.25" fill="none" stroke-linecap="round"><path d="M240 145q5 0 8 4q1 -4 6 -6M258 133q3 0 5 2q1 -3 4 -4M253 154q3 -.5 5 2q1 -2 4 -3"/></g>`}
+  </svg>`
+}
+function definitions(){
+  return `<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+  <linearGradient id="persimmon" x2="0" y2="1"><stop stop-color="#ff994c"/><stop offset="1" stop-color="#f3431f"/></linearGradient>
+  ${[false,true].map(night=>{
+    const id=night?'dusk':'dawn'
+    const sky=night?['#152347','#384f89','#798dd3','#ffc4bb']:['#fff5ea','#ffdfc4','#ffbf87','#ff9959']
+    const lake=night?['#edc3d8','#8996d2','#515f9d']:['#ffe3a7','#ffbd73','#f79252']
+    const grad=(name,colors)=>`<linearGradient id="${id}-${name}" x2="0" y2="1">${colors.map((c,i)=>`<stop offset="${i/(colors.length-1)}" stop-color="${c}"/>`).join('')}</linearGradient>`
+    return `${grad('sky',sky)}${grad('lake',lake)}
+      <radialGradient id="${id}-light"><stop stop-color="${night?'#fff0d7':'#ffffbd'}" stop-opacity=".9"/><stop offset="1" stop-color="${night?'#e9cfe6':'#ffde8a'}" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}-mist" cx="0" cy=".38" r=".75"><stop stop-color="${night?'#18294e':'#fff4e9'}"/><stop offset=".54" stop-color="${night?'#2d4376':'#ffead6'}" stop-opacity=".87"/><stop offset="1" stop-color="${night?'#43548e':'#ffbd8b'}" stop-opacity="0"/></radialGradient>`
+  }).join('')}
+  </defs></svg>`
+}
+
+
+const policy=[{"title":"一、引言","paragraphs":["本《隐私政策》（下称「本政策」）适用于微信小程序「明账」（下称「本小程序」）。我们深知你的财务数据非常敏感，因此本政策说明我们收集哪些信息、如何使用、如何存储，以及你享有的权利。","使用本小程序即表示你已阅读并同意本政策。我们只在你主动使用时处理必要的信息，不会在未登录或未授权的情况下读取你的业务数据。"]},{"title":"二、我们收集的信息","paragraphs":["1. 登录信息：当你选择微信登录时，我们会通过微信平台获取一个临时登录凭证，并以此建立你的账号标识（OpenID）。我们不会强制收集你的手机号、头像或真实姓名；显示名称由你自愿填写，未填写时使用默认名称。","2. 记账数据：你录入或通过识别功能产生的收支流水、账户、预算、储蓄目标、信用卡账单、贷款、周期账规则、账本及家庭成员等信息。","3. 识别与导入内容：当你使用「截图/拍票记账」或「账单导入」功能时，相关图片、截图、CSV/XLSX/PDF 文件会被上传到服务器用于识别和解析。","4. 通知授权：当你开启每周复盘或还款提醒时，我们会记录你在微信平台上作出的订阅消息授权结果。","5. 改进服务数据：仅在你在「隐私偏好」中主动同意「改进服务分析」后，我们才会收集去标识化的使用情况，用于改进产品。"]},{"title":"三、我们如何使用这些信息","paragraphs":["1. 提供记账与家庭协作服务：保存并同步你的账本数据，支持家庭成员共享与角色管理。","2. 识别与解析：将你上传的凭证、截图或账单文件交由识别服务处理，转化为流水记录。","3. 生成报表与提醒：基于你的收支数据生成周报、月报、年度报表，并按你的授权发送订阅消息提醒。","4. 保障安全与改进服务：用于异常排查、安全防护，以及在你同意的情况下进行数据分析。"]},{"title":"四、信息的存储与保留","paragraphs":["1. 存储位置：你的数据存储在本小程序使用的服务器上，并采用行业常见的加密与访问控制措施。","2. 识别原图：识别完成后，我们会按照你在「隐私偏好」中的选择处理原图——默认识别完成后删除原图，你也可以选择保留 30 天后再删除。","3. 数据删除：你可以随时删除单条记录；注销账号后，我们会在法律允许的期限内删除或匿名化你的数据。"]},{"title":"五、我们如何共享信息","paragraphs":["1. 微信平台：登录鉴权、订阅消息发送依赖微信平台提供的能力。","2. 识别与解析服务：上传的凭证、截图或账单文件会交由识别服务处理，仅用于完成识别任务。","3. 家庭成员：在你主动加入或创建家庭账本后，该账本内的数据会按角色权限对家庭成员可见。","我们不会出售你的个人信息，也不会将你的数据用于与本服务无关的用途。"]},{"title":"六、你的权利","paragraphs":["1. 查看与导出：你可以随时查看自己的账本数据，并使用「数据导出」功能导出你输入的数据。","2. 更正与删除：你可以在小程序内编辑或删除流水、账户等记录；识别原图的保留策略可在「隐私偏好」中调整。","3. 撤回同意：你可以关闭「改进服务分析」，或在微信设置中管理授权；关闭订阅提醒不会影响其他功能。","4. 注销：你可以通过「设置」页面注销账号。"]},{"title":"七、未成年人保护","paragraphs":["本小程序面向成年人提供个人与家庭财务管理服务。如果你未满 18 周岁，请在监护人陪同下阅读本政策，并在监护人同意后使用本小程序。"]},{"title":"八、政策更新与联系我们","paragraphs":["本政策可能随产品或法规要求更新，更新后会在登录页展示新的政策版本，并在你再次同意后生效。","如果你对本政策或个人信息保护有任何疑问、建议或投诉，请通过小程序「设置 → 反馈」联系我们，我们会在核实身份后尽快处理。"]}]
+function result(heading,copy,ic='check',tone='green'){
+  return `<div class="result"><div class="artframe">${landscape(themeDark()?'dusk':'dawn')}<span class="seal ${tone}">${icon(ic,34)}</span></div><h1>${heading}</h1><p>${copy}</p></div>`
+}
+const feature=(ic,name,copy,color='orange')=>`<div class="heroicon">${bigicon(ic,color)}<h1>${name}</h1><p>${copy}</p></div>`
+function login(){
+  const mode=themeDark()?'dusk':'dawn'
+  return page('',`<div class="land ${mode}">${landscape(mode)}<div class="logo">${mark()}</div><h1>明账</h1><p class="slogan">看清每一笔，安排好每一天。</p></div>`+
+    surface(field('显示名称','nick','','选填，可使用微信昵称','text','maxlength="24"'))+note('显示名称用于家庭账本。不填也可以继续。')+
+    `<div class="agree">${button(tick(v.accepted)+'我已阅读并同意','!agree','','role="checkbox" aria-checked="'+v.accepted+'"')}${button('《明账隐私政策》','policy','brand')}</div>`+
+    btn('微信登录','!login','wechat','message-circle',v.accepted?'':'disabled')+btn('先逛逛','guest','plain')+foot('只在你确认登录后读取账本。'),'','','welcome',mode)
+}
+function policyView(){
+  return page('隐私政策',`<article class="legal">${title('明账隐私政策','更新于 2026 年 8 月 13 日')}${policy.map(s=>`<h2>${s.title}</h2>`+s.paragraphs.map(p=>`<p>${esc(p)}</p>`).join('')).join('')}</article>`,btn('返回','back','light'))
+}
+function onboard(step,body,heading,description,cta,go){
+  return page('设置账本',`<div class="steps">${[1,2,3,4,5,6].map(n=>`<span class="${n<=step?'done':''}"></span>`).join('')}<small>${step} / 6</small></div>`+title(heading,description)+body,btn(cta||'继续',go))
+}
+function reminderList(){
+  return surface(setting('每周周刊','周日晚上提醒我查看','week',true,badge('calendar-days','violet','sq'))+setting('信用卡还款','还款日前 3 天提醒我','due',false,badge('credit-card','blue','sq'))+item('微信订阅授权','@subscribe','bell','orange','',v.authorized||'未授权'))
+}
+function intro(step){
+  const options=[['控制某类支出','先设一项分类预算','chart-pie','orange'],['掌握信用卡欠款','看清每张卡还要还多少','credit-card','blue'],['安排还款','按到期时间规划支出','calendar-check','violet'],['判断每月能存多少','给储蓄目标留出空间','piggy-bank','green']]
+  const selectGoal=options.map(([n,d,ic,c])=>option(n,d,'pick:pick:'+n,v.pick===n,badge(ic,c))).join('')
+  const kind=[['个人账本','只有你能看到这本账','user-round','orange'],['家庭账本','邀请家人一起记账，按角色分享','users','blue']].map(([n,d,ic,c])=>option(n,d,'pick:kind:'+n,v.kind===n,badge(ic,c))).join('')
+  const sum=cents(v.income)-cents(v.fixed)-cents(v.saving)
+  const reminders=[v.week?'每周周刊':'',v.due?'信用卡还款':''].filter(Boolean).join('、')
+  switch(step){
+    case 1:return onboard(1,`<div class="picker pick">${selectGoal}</div>`,'想先管好哪件事？','我们会把相关提醒放在「今天」里。','','baseline')
+    case 2:return onboard(2,surface(field('月收入','income','','每月到手金额','money')+field('固定支出','fixed','','房租、水电等','money')+field('计划存下','saving','','每月目标','money'))+note('金额单位为元。暂时不确定的项目可以稍后再填。')+metric('扣除固定支出和储蓄后',`<span id="sum">${yuan(sum)}</span>`,'<small>还没有扣除本月消费和期初欠款</small>','mt'),'每月收支大约多少？','先填个大概，之后可以再调整。','继续','!base')
+    case 3:return onboard(3,`<div class="picker pick">${kind}</div>`+section('账本名称')+surface(field('名称','name','','如「我的账本」','text','maxlength="16"')),'这本账和谁一起记？','家庭成员看不到你的个人账本。','','!book')
+    case 4:return onboard(4,surface(accounts.map((a,i)=>option(esc(a),i===0?'零钱':i===3?'余额':'储蓄卡','choose:'+i,v.selected.includes(i),bank(i===0?'message-circle':i===3?'wallet':'landmark',['#22b471','#df464d','#3770d4','#2095ee'][i]))).join(''),'picker')+btn('添加其他账户','add-account','plain','plus')+note('选中的账户初始余额为 0，之后可以在「家底」中校准。'),'带入常用账户','选择日常使用的账户，不需要填写完整卡号。',v.selected.length?'继续':'暂时跳过','intro-reminders')
+    case 5:return onboard(5,reminderList()+info('开启偏好后，还需要在微信中授权订阅。你可以稍后在设置里修改。'),'希望收到哪些提醒？','只在选中的时间提醒你。','继续','intro-check')
+    case 6:return onboard(6,surface(row(esc(v.name),v.kind,'intro-book',badge('book-open'))+item('关注目标','intro-goal','flag','violet','',v.pick)+item('月收入','baseline','wallet','green','',yuan(cents(v.income)))+read('固定支出',yuan(cents(v.fixed)))+read('计划存下',yuan(cents(v.saving)))+item('初始账户','intro-accounts','landmark','blue','',v.selected.length+' 个')+item('提醒','intro-reminders','bell','yellow','',reminders||'关闭')),'确认账本信息','点按条目可以回去修改。','创建并进入','!createBook')
+  }
+}
+function capture(){
+  const choice=`<div class="pair sources">${button(`${icon('images',33)}<b>相册截图</b><small>一次最多 9 张</small>`,'@album','orange')}${button(`${icon('camera',33)}<b>拍小票</b><small>拍摄纸质凭证</small>`,'@camera','blue')}</div>`
+  return page('凭证识别',title('选择记账方式','识别完成后，由你核对并确认入账。')+choice+surface(item('粘贴支付通知','paste','clipboard-paste','violet')+item('手动记一笔','manual','pen-line','orange')+item('导入账单文件','import','file-up','green'),'mt')+section('识别收件箱','查看全部','inbox')+surface((!v.reviewed?row('支付截图','今天 18:51','review',badge('image','blue'),tag('待确认')):'')+(!v.omitted?row('购物小票','今天 18:44','duplicate',badge('receipt-text','orange'),tag('疑似重复','yellow')):'')+(!v.uploads?row('所有凭证已核对') :''))+foot('原图留存方式可在隐私偏好中调整。'))
+}
+function manual(){
+  const key=(name,code=name)=>button(name,`digit:${code}`)
+  return page('手动记账',`<div class="inputmoney"><b>支出金额</b><div class="h">¥<input aria-label="支出金额" data-key="manual" inputmode="none" value="${esc(v.manual)}" placeholder="0.00" maxlength="10">${ib('circle-x','digit:clear','清空金额','iconbtn',19)}</div></div>`+
+    `<div class="cats">${categories.map(n=>button(categoryBadge(n)+esc(n),'pick:category:'+n,n===v.category?'selected':'')).join('')}${button(badge('plus','sub')+'新增','@category')}</div>`+
+    surface(field('商户或用途','merchant','','例如，午餐','text','maxlength="30"')+select('支出账户','account',accounts))+
+    `<div class="between" style="margin:3px 4px"><small>今天 · ${esc(v.book)}</small>${button(icon('scan-line',16)+'凭证识别','capture','link')}</div>`,
+    `<div class="numberpad">${['1','2','3'].map(n=>key(n)).join('')}${ib('delete','digit:back','退格','',23)}${['4','5','6','7','8','9','.','0'].map(n=>key(n)).join('')}${key('00')}${button('记下','!post','enter')}</div>`)
+}
+function inbox(){
+  return page('识别收件箱',mast('待确认',ib('refresh-cw','!refresh','刷新','round'))+
+    (v.uploads?surface((!v.reviewed?row('全家便利店','支付截图 · 18:51','review',badge('store'),cost('−¥26.80')):'')+(!v.omitted?row('盒马鲜生','购物小票 · 16:05','duplicate',badge('shopping-basket','green'),tag('疑似重复','yellow')):'')):info('所有凭证已核对。'))+
+    section('识别中')+surface(row('支付截图','相册 · 1 张','running',badge('image','blue'),cost('68%','blue'))+'<div style="padding:0 16px 2px">'+bar(68,'blue')+'</div>')+
+    section('最近结果')+surface(row('Manner Coffee','支付截图 · 14:27',`entry:${v.added.length+1}`,badge('coffee','yellow'),tag('已入账','green'))+row('购物小票','照片模糊 · 昨天 19:21','capture-error',badge('receipt-text','red'),tag('识别失败','red')))+note('正在识别的凭证会在后台继续处理，离开本页不影响进度。'),btn('继续添加凭证','capture','','plus'))
+}
+function working(importing=false){
+  return page(importing?'解析账单':'识别凭证',`<div class="pie" style="--p:68%"><b>68%</b></div>`+`<div class="center">${title(importing?'正在解析账单':'正在识别截图',importing?'微信账单 · 2026-11.xlsx':'已提交 3 张截图，完成后可逐笔核对。')}</div>`+
+    surface(row(importing?'读取账单文件':'上传凭证','',null,badge('check','green'),tag('已完成','green'))+row(importing?'匹配账户和分类':'提取交易信息','',null,badge('scan-line'),tag('进行中'))+row('检查重复项','',null,badge('copy-check','sub'),tag('等待中','sub')))+note('确认前不会写入账本。'),
+    btn(importing?'查看解析预览':'返回收件箱',importing?'import-review':'inbox')+btn(importing?'取消导入':'取消任务',importing?'@cancelImport':'@cancelTask','plain'),'','longdock')
+}
+const paymentText='微信支付凭证\n全家便利店\n支付金额 26.80 元\n2026-11-15 18:51'
+function paste(){
+  return page('文字识别',title('粘贴支付通知','只提取你在这里提交的文字。')+surface(memo('pasteText','','粘贴或输入一条支付通知',12000)+`<div class="between"><small id="textcount">${(v.pasteText||'').length} 字</small>${button(icon('clipboard-paste',16)+'粘贴示例','!paste','link')}</div>`,'pad')+info('可以删除无关的姓名、手机号或卡号，再提取信息。'),btn('提取信息','!extract')+btn('换一种方式','capture','plain'),'','longdock')
+}
+function review(advanced=false){
+  const fields=field('商户或用途','draftName','全家便利店')+field('金额（元）','draftSum','26.80','','money')+select('支出账户','draftAccount',accounts)+select('分类','draftCategory',categories)
+  return page(advanced?'完整交易信息':'核对凭证',advanced?title('核对还款信息','还款记录只用于记账，不会发起扣款。')+surface(read('交易类型','信用卡还款')+field('摘要','draftPay','招行还款')+field('金额（元）','draftRepay','1000.00','','money')+select('来源账户','draftSrc',accounts,'招行储蓄卡')+select('还款对象','draftDst',['招行信用卡','助学贷款'])+select('关联账单','draftBill',['11 月账单','不关联']))+btn('新增账户','add-account','plain','plus'):
+    `<div class="ticket mt"><div class="header">${badge('store')}<h2>全家便利店</h2><strong>¥26.80</strong><small>11 月 15 日 18:51 · 支付截图</small></div><div class="tear"></div>${fields}</div>`+
+    surface(item('新增账户','add-account','wallet','blue')+item('新增分类','@category','tag','orange'),'mt')+note('交易类型为支出。核对金额、账户和分类后再入账。'),
+    btn('确认入账',advanced?'!draftpay':'!review')+btn('取消，不入账','@cancelTask','plain'),'','longdock')
+}
+function duplicate(){
+  return page('核对凭证',feature('copy-check','这笔可能记过了','两条记录金额相同，交易时间相差 2 分钟。','yellow')+
+    surface(row('盒马鲜生','18:42 · 微信钱包',`entry:${v.added.length}`,badge('shopping-basket','green'),tag('已入账','green'))+read('支付截图','−¥68.60'))+
+    surface(row('盒马鲜生','18:44 · 微信钱包','',badge('receipt-text','orange'),tag('待确认','yellow'))+read('购物小票','−¥68.60'))+note('跳过新凭证会保留原来的流水，余额不变。'),
+    btn('跳过新凭证','!omit')+btn('仍然记为另一笔','@duplicate','plain'),'','longdock')
+}
+function success(){
+  return page('入账结果',result('已经记下',`支出已加入${esc(v.book)}，可以在「每一笔」中修改。`)+metric(esc(v.lastName||'全家便利店'),yuan(v.lastFen||2680),`<small>今天 · ${esc(v.lastAccount||'微信钱包')}</small>`,'center'),btn('查看流水','transactions')+btn('再记一笔','!another','plain'),'','longdock')
+}
+function balance(){
+  return page('可安排金额',metric('11 月剩余可安排',yuan(available()),`<div class="track stack"><span class="blue" style="width:32%"></span><span class="violet" style="width:20%"></span><span class="yellow" style="width:17.68%"></span><span class="orange" style="width:${pendingAmount()/15000}%"></span><span class="green" style="flex:1"></span></div><small>以月收入为起点，先留出固定开支和储蓄。</small>`,'mt')+
+    section('计算明细')+surface(read('月收入','¥15,000.00')+[['固定支出','blue','4,800.00'],['储蓄目标','violet','3,000.00'],['本月消费','yellow',money(monthSpent())],['本月到期的期初欠款','orange',money(pendingAmount())]].map(([n,c,s])=>read(`<i class="dot ${c}"></i> ${n}`,'−¥'+s)).join('')+read('<i class="dot green"></i> 剩余',`<b class="green">${yuan(available())}</b>`))+note('期初欠款只计算本月到期且仍未还清的部分。待确认的凭证暂不计入。'),btn('查看本月流水','transactions'))
+}
+function books(){
+  return page('切换账本',title('我的账本','每本账的账户、流水和预算各自独立。')+surface([...new Set(['我的账本','我们的小家',v.book])].map((n,i)=>option(esc(n),i===1?'家庭 · 3 人':'个人 · 仅自己可见','book:'+n,n===v.book,badge(i===1?'users':'user-round',i===1?'violet':'orange'))).join(''),'picker')+section('家庭协作')+surface(item('管理家庭成员','family','users','violet','邀请、角色和所有权')),btn('新建账本','intro-book','','plus'))
+}
+function detail(){
+  const [name,cat,fen,time,day,acct,ico]=[...v.added,...records][v.entry]||records[0]
+  const edit=v['ed'+v.entry]||{}
+  return page('流水详情',`<div class="ticket mt"><div class="header">${categoryBadge(ico||cat)}<h2>${esc(name)}</h2><strong>${cat==='收入'?'+':'−'}${yuan(fen)}</strong><small>11 月 ${day} 日 ${time} · 已入账</small></div><div class="tear"></div>`+
+    field('摘要','editName',name)+select('分类','editCategory',cat==='收入'?['收入']:categories,cat)+read(cat==='收入'?'入账账户':'支出账户',esc(acct))+field('备注','editNote',edit.note||'','选填')+'</div>'+btn('移到回收站','@recycle','plain mt red','trash-2')+foot('移除后 30 天内可恢复。','history'),btn('保存修改','!saveEntry'))
+}
+function filter(){
+  const filters=['全部','餐饮','交通','居住','待确认','疑似重复']
+  return page('筛选流水',title('查看哪些记录？')+surface(filters.map((n,i)=>option(n,'','pick:tempFilter:'+n,v.tempFilter===n,i>0&&i<4?categoryBadge(n):badge(['layers','','','','clock-3','copy'][i],'sub'))).join('')),btn('应用筛选','!applyFilter')+btn('重置','!resetFilter','plain'),'','longdock')
+}
+function recycle(){
+  const removed=v.removed.map(i=>[[...v.added,...records][i],i]).concat([[['社区便利店','购物',1980,'',13],'a'],[['共享单车','交通',300,'',10],'b']]).filter(([,i])=>!v.recovered.includes(i))
+  return page('回收站',feature('trash-2','最近删除','移到这里的流水会保留 30 天。','blue')+surface(removed.map(([[n,cat,fen,,day],i])=>row(esc(n),`11 月 ${day} 日 · ${yuan(fen)}`,'',categoryBadge(cat),button('恢复','restore:'+i,'quick'))).join('')||row('回收站已清空'))+note('恢复后会重新计入对应账户和报表。'))
+}
+function pending(){
+  return page('',flowTop('pending')+section('周期账','管理规则','rules-time')+(!v.occurrence?
+    surface(row('网易云音乐','今天 09:00 · 微信钱包','occurrence',badge('music-2','violet'),cost('−¥15.00'))+`<div class="h pad">${btn('跳过','!skip','light')}${btn('确认入账','!confirm')}</div>`):surface(item('网易云音乐','occurrence','music-2','violet','',v.occurrence)))+
+    note('周期账到期时先在这里提醒，确认后才影响余额。')+
+    section('凭证识别')+surface(item('识别收件箱','inbox','scan-text','orange','截图、小票和支付通知',v.uploads+' 笔')),'','transactions')
+}
+function occurrence(){
+  return page('周期账详情',feature('music-2','网易云音乐','每月 15 日 · 会员续费','violet')+metric(v.occurrence||'等待确认','−¥15.00','', 'center')+surface(read('账户','微信钱包')+read('分类','娱乐')+read('计划时间','11 月 15 日 09:00')+item('周期规则','edit-recurring','','','','每月一次'))+details('记录信息',read('规则编号','R-101')+read('幂等键','R-101-2026-11-15')+read('版本','1')),v.occurrence?btn('返回待确认','pending'):btn('确认入账','!confirm')+btn('跳过本期','!skip','plain'),'','longdock')
+}
+function calendar(){
+  const days=Array.from({length:30},(_,i)=>{
+    const day=i+1,active=day===v.day
+    const led=day===16||day===22?'orange':records.some(r=>r[4]===day)?'blue':''
+    return button(`${day}${led?`<i class="dot ${led}"></i>`:''}`,'set:day:'+day,active?'active':'',`aria-label="11 月 ${day} 日${led==='orange'?' 还款到期':led?' 有流水':''}"`)
+  })
+  const events=liveRecords().filter(x=>x.r[4]===v.day).map(x=>transaction(x,true)).join('')
+  const event=v.day===16?item('招商银行信用卡','statement','credit-card','orange','明天到期',yuan(pendingAmount())):v.day===22?item('助学贷款','loan','graduation-cap','violet','11 月 22 日到期','¥600.00'):events
+  return page('',flowTop('calendar')+surface(`<div class="between"><b>2026 年 11 月</b>${button('今天','set:day:15','quick')}</div><div class="calendar">${Array.from('日一二三四五六').map(n=>`<small>${n}</small>`).join('')+days.join('')}</div><small class="center"><i class="dot blue"></i> 已入账　<i class="dot orange"></i> 到期还款</small>`,'pad mt')+section(`11 月 ${v.day} 日`)+surface(event||row('当天没有收支记录','','manual',badge('calendar-days','sub'),'<span class="brand">记一笔</span>'),'ledger'),'','transactions')
+}
+function importHome(){
+  return page('账单导入',feature('file-up','导入已有账单','从微信聊天中选择账单文件，先预览，再确认。','blue')+surface(row('微信账单','CSV 或 XLSX','',bank('message-circle','#16b66b'))+row('支付宝账单','CSV 或 XLSX','',bank('wallet','#1c8eef'))+row('通用文件','支持自定义列名映射','',badge('file-spreadsheet','violet')))+section('导入前请留意')+note('可选 CSV、XLSX 或 PDF。文件只用于解析交易，疑似重复项默认不勾选。'),btn('选择账单文件','@file','','folder-open'))
+}
+const importLines=[['西西弗书店','购物',5600],['地铁出行','交通',800],['小满手工面','餐饮',3000],['盒马鲜生','餐饮',6860]]
+function importReview(){
+  const count=importLines.length-v.skip.length
+  return page('核对账单',`<div class="triple mt">${[[5,'文件总行数'],[count,'已选中'],[1,'未解析']].map(([n,l])=>`<div><b>${n}</b><small>${l}</small></div>`).join('')}</div>`+info('第 6 行缺少交易时间，已跳过。可以修改列名映射后重新解析。',true)+section('导入明细','列名映射','mapping')+
+    surface(importLines.map(([n,c,f],i)=>row(n,i===3?'疑似重复 · 11 月 15 日':`11 月 12 日 · ${c}`,'line:'+i,tick(!v.skip.includes(i)),cost('−'+yuan(f)))).join(''),'ledger')+note('未勾选的行不会写入账本。'),btn(`确认导入 ${count} 笔`,'!import','','',count?'':'disabled')+btn('取消导入','@cancelImport','plain'),'','longdock')
+}
+function fileSetup(){
+  return page('导入设置',section('账单文件','重新选择','@file')+surface(row('微信账单 · 2026-11.xlsx','34 KB · 微信聊天','',badge('file-spreadsheet','green')))+section('默认值')+
+    surface(select('账单来源','source',['自动识别','微信账单','支付宝账单','通用文件'])+select('默认账户','importAccount',accounts)+select('默认分类','importCategory',categories,'其他')+field('原始币种','currency','CNY'))+
+    surface(item('列名映射','mapping','columns-3','violet','','按来源识别'))+note('如果表格的列名与标准账单不同，可以手动指定。'),btn('上传并解析','importing'))
+}
+function mapping(){
+  return page('列名映射',title('对应表格中的列名','保留空白的字段将按账单来源自动识别。')+
+    surface(['日期','商户','金额'].map((n,i)=>field(n+'列','col'+i,['交易时间','交易对方','金额'][i])).join('')+select('金额单位','unit',['元','分']))+
+    details('其他字段',['收入','支出','描述','账户','分类','币种','外部流水号','分隔符','方向'].map((n,i)=>field(n,'otherCol'+i,'','选填')).join('')),btn('应用映射','!mapping'))
+}
+
+
+const budgets=[['餐饮',150000],['购物',100000],['交通',60000],['居住',50000],['其他',40000]]
+const goals=[['旅行基金',1200000,720000,'2027-05-01','plane','blue'],['备用金',600000,120000,'2027-07-01','umbrella','orange']]
+const withSpent=()=>budgets.map(([name,max])=>[name,max,totalOf(liveRecords().filter(({r})=>r[1]===name))])
+function plans(isBudget){
+  const data=isBudget?withSpent():goals
+  const total=data.reduce((s,x)=>s+x[1],0),done=data.reduce((s,x)=>s+x[2],0)
+  const items=data.map(([name,max,n,date,ic,c],i)=>{
+    const pct=Math.round(n/max*100)
+    return button(`<div class="between"><div class="h">${ic?badge(ic,c):categoryBadge(name)}<b>${esc(name)}</b></div><div class="h"><small>${pct}%</small>${arrow}</div></div>${bar(pct,c||icons[name]?.[1])}<div class="between"><b class="num">${yuan(n)}</b><small>${isBudget?'预算':'目标'} ${yuan(max)}</small></div>`,(isBudget?'budget:':'goal:')+i,'plan surface')
+  }).join('')
+  return page(isBudget?'本月预算':'储蓄目标',metric(isBudget?'11 月剩余预算':'累计已存',yuan(isBudget?total-done:done),`<small>${isBudget?'已用 '+yuan(done)+' · ':''}${isBudget?'总预算':'目标总额'} ${yuan(total)}</small>`,'mt')+
+    section(isBudget?'分类预算':'进行中',`<small>${data.length} 项</small>`)+items,btn(isBudget?'新增预算':'新增目标',isBudget?'new-budget':'new-goal','','plus'))
+}
+function editPlan(isBudget,create=false){
+  const i=create?-1:v.planIndex||0
+  const [name,target,saved,date]=((isBudget?withSpent():goals)[i]||[])
+  const heading=(create?'新增':'编辑')+(isBudget?'预算':'储蓄目标')
+  return page(heading,isBudget?
+    feature('chart-pie',create?'新增分类预算':esc(name)+'预算','2026 年 11 月')+surface((create?select('支出分类','budgetCat',categories,'娱乐'):read('支出分类',esc(name)))+field('预算金额（元）','budgetVal',target?String(target/100):'','0.00','money'))+(create?btn('新增分类','@category','plain','plus'):note(`当月已用 ${yuan(saved)}。编辑时只调整金额，月份和分类保持不变。`)):
+    feature('flag',create?'新建储蓄目标':esc(name),'记录已存金额，跟踪目标进度。','blue')+
+    surface(field('目标名称','goalName',name||'','如旅行基金')+field('目标金额（元）','goalTarget',target?String(target/100):'','0.00','money')+field('已存金额（元）','goalSaved',saved?String(saved/100):'','0.00','money')+field('目标日期','goalDate',date||'2027-05-01','','date')),
+    btn('保存'+(isBudget?'预算':'目标'),isBudget?'!budget':'!goal'))
+}
+function reports(){
+  const percent=Math.max(0,100-monthSpent()*100/Math.max(1,income()))
+  return page('报表',title('收支报表','2026 年 11 月 · '+esc(v.book))+
+    metric('本月结余',yuan(income()-monthSpent()),`<div class="track stack"><span class="green" style="width:${percent}%"></span><span class="orange" style="width:${100-percent}%"></span></div><div class="between"><small>收入 ${yuan(income())}</small><small>支出 ${yuan(monthSpent())}</small></div>`) +
+    section('收支分析')+surface(item('分类报表','category','chart-pie','orange','本月各项支出占比')+item('月度现金流','monthly','arrow-left-right','green','收入、支出和结余')+item('年度趋势','yearly','chart-no-axes-combined','blue','按月比较结余'))+
+    section('计划')+surface(item('本月预算','budgets','chart-column','violet')+item('储蓄目标','goals','piggy-bank','orange')))
+}
+function categoryReport(){
+  const data=byCategory(liveRecords())
+  const top=data.length?data[0][0]:''
+  if(!data.length)return page('分类报表',title('本月暂无支出'),btn('记一笔','manual'))
+  return page('分类报表',title('11 月支出',top+'支出最多，占本月支出的 '+Math.round(data[0][1]/monthSpent()*100)+'%。')+
+    surface(`<div class="center">${ring(data,top+'占比')}</div>`+legend(data),'pad distribution-report')+
+    surface(row('合计',data.length+' 个分类','',badge('chart-pie'),cost(yuan(monthSpent())))),btn('查看分类预算','budgets'))
+}
+function monthly(){
+  return page('月度现金流',title('11 月现金流',`收入 ${yuan(income())}，支出 ${yuan(monthSpent())}。`)+
+    metric('本月结余',yuan(income()-monthSpent()),`<div class="flowbars"><div class="between"><small>收入</small><b class="green">${yuan(income())}</b></div>${bar(100,'green')}<div class="between"><small>支出</small><b>${yuan(monthSpent())}</b></div>${bar(Math.min(100,monthSpent()*100/Math.max(1,income())))}</div>`)+
+    section('本月收支')+surface(item('工资收入','transactions','briefcase','green','',yuan(income()))+item('日常支出','category','shopping-basket','orange','',yuan(monthSpent())))+note('结余按收入减去支出计算。可安排金额还会预留固定开支、储蓄目标和期初欠款。'),btn('查看可安排金额','balance'))
+}
+function yearly(){
+  const data=[4118,2866,5850,3910,6088,8676,4150,2260,6254,8180,(income()-monthSpent())/100]
+  return page('年度趋势',title('2026 年','1–11 月 · 已记录 11 个月')+metric('累计结余',yuan(cents(data.reduce((a,b)=>a+b,0))),chart(data,data.map((_,i)=>i+1),'year','annual')+`<small class="mt">${v.year+1} 月结余 ${yuan(cents(data[v.year]))}</small>`)+
+    section('每月结余')+surface(data.map((n,i)=>read(i+1+' 月',yuan(cents(n)))).reverse().join(''))+note('11 月尚未结束，未记录的月份不计入。'))
+}
+function action(){
+  return page('下周行动',title('下周想试试什么？',`这周共支出 ${yuan(weekSpent())}。先选一项想调整的开支。`)+
+    surface(memo('action',v.action,'写下一件下周可以做到的事',60)+`<div class="between"><small>11 月 16 日 – 22 日</small><small id="textcount">${v.action.length} / 60</small></div>`,'pad')+note('保存后会显示在周刊里，可以随时修改。'),btn('保存行动','!action'))
+}
+function account(){
+  const idx=v.acct||0,[name,desc,n,color,ic]=wallets[idx]
+  return page('账户详情',`<div class="plastic mt" style="--card:${color}"><div class="between"><div class="h">${icon(ic,23)}${esc(name)}</div>${button('编辑'+icon('square-pen',16),'edit-account','edit-card')}</div><div class="balanceLabel">当前余额</div><strong>${yuan(n)}</strong><div class="carddigits">${desc.replace('·','••••　••••　••••　')}</div></div>`+
+    section('账户信息')+surface(read('机构',esc(v['bank'+idx]||name))+read('账户类型',desc.split(' · ')[0])+read('识别别名',esc(v['aliases'+idx]??(idx===0?'招行工资卡、日常卡':name))))+
+    section('统计设置')+surface(setting('计入净资产','关闭后不参与家底汇总','inNet'+idx,true))+note('余额校准和识别别名可在编辑中调整。'))
+}
+function accountEdit(creating=false){
+  const i=v.acct||0,[name,desc,n]=wallets[i]
+  return page(creating?'新增账户':'编辑账户',section('基本信息')+surface(field('账户名称','accName',creating?'':name,'如工资卡')+
+    field('机构','bankName',creating?'':v['bank'+i]||name,'选填')+(creating?select('账户类型','accType',['储蓄卡','信用卡','现金','贷款账户']):read('账户类型',desc.split(' · ')[0]))+field('当前余额（元）','accVal',creating?'':String(n/100),'0.00','money'))+note(creating?'填写这个账户现在的可用余额。':'已有流水的账户不能更改类型。校准余额不会改写历史流水。')+
+    section('自动识别')+surface(field('账户尾号','tail',creating||!/\d{4}$/.test(desc)?'':desc.slice(-4),'选填，仅 4 位','text','inputmode="numeric" maxlength="4"')+field('识别别名','alias',creating?'':v['aliases'+i]??(i!==0?'':'招行工资卡，日常卡'),'多个名称用逗号隔开'))+note('最多 10 个别名，每个不超过 32 个字。请勿填写完整卡号。')+
+    (creating?'':surface(setting('计入净资产','','inNet'+i,true),'mt')),btn('保存账户','!account'))
+}
+function statement(){
+  const n=pendingAmount()
+  return page('信用卡账单',`<div class="plastic mt" style="--card:#d44536"><div class="between"><div class="h">${icon('credit-card',23)}招商银行</div><span>•••• 4321</span></div><div class="balanceLabel">本期剩余应还</div><strong>${yuan(n)}</strong><div class="carddigits">11 月 16 日到期</div></div>`+
+    section('11 月账单',tag(n?'部分已还':'已还清',n?'yellow':'green'))+surface(read('账单总额','¥2,280.00')+read('已经还款',yuan(v.paid))+`<div class="pad" style="padding-top:0">${bar(v.paid/2280,'green')}<small>已还 ${Math.round(v.paid/2280)}%</small></div>`)+
+    surface(item('资金时间线','timeline','calendar-days','blue'))+note('只记录已经发生的还款，不会向银行发起扣款。'),n?btn('记录还款','repay'):btn('返回家底','assets'))
+}
+function repay(){
+  return page('记录还款',surface(row('招商银行信用卡','尾号 4321 · 11 月账单','',bank('credit-card','#d44536')),'mt')+
+    `<div class="inputmoney"><div class="between"><small>已还金额（元）</small>${button('全部还清','!full','link')}</div><div class="h">¥<input data-key="repay" aria-label="已还金额" value="${esc(v.repay??'1000.00')}" inputmode="decimal" placeholder="0.00"></div></div>`+surface(read('本期剩余应还',yuan(pendingAmount()))+read('记录后剩余',`<b id="left">${yuan(Math.max(0,pendingAmount()-cents(v.repay??'1000')))}</b>`))+info('请先在银行完成还款。这里只更新账单记录，不会扣款。'),btn('保存还款记录','!repay'))
+}
+function timeline(){
+  return page('资金时间线',title('11 月 – 12 月','已发生的流水和接下来的还款分开显示。')+
+    section('即将到期')+`<div class="timepath">${[['11 月 16 日','招商银行信用卡',yuan(pendingAmount()),'statement'],['11 月 22 日','助学贷款','¥600.00','loan'],['12 月 15 日','网易云音乐','¥15.00','edit-recurring']].map(([d,n,p,t])=>`<div><small>${d}</small>${surface(row(n,'',t,'',cost(p)))}</div>`).join('')}</div>`+
+    section('已发生','收支日历','calendar')+surface(liveRecords().slice(0,3).map(r=>transaction(r)).join(''),'ledger'))
+}
+function loans(){
+  return page('信用卡与贷款',section('信用卡')+surface(item('招商银行','statement','credit-card','red','尾号 4321 · 11 月 16 日到期',yuan(pendingAmount())))+
+    section('贷款')+(v.loanRemoved?info('目前没有贷款。'):surface(item(esc(v.loanTitle||'助学贷款'),'loan','graduation-cap','violet','11 月 22 日到期',yuan(cents(v.principal||'12000')))))+note('这里只记录欠款和还款计划，不会发起银行交易。'),btn('新增贷款','new-loan','','plus'))
+}
+function loan(){
+  return page('贷款详情',feature('graduation-cap',esc(v.loanTitle||'助学贷款'),'每月 22 日还款','violet')+metric('剩余本金',yuan(cents(v.principal||'12000')),'','center')+
+    surface(read('每月还款',yuan(cents(v.payment||'600')))+read('下次到期',v.dueAt||'2026-11-22')+item('资金时间线','timeline','calendar-days','blue')),btn('编辑贷款','edit-loan'))
+}
+function loanEdit(create=false){
+  return page(create?'新增贷款':'编辑贷款',section('贷款信息')+surface(field('贷款名称','loanTitle',create?'':'助学贷款','如助学贷款')+field('剩余本金（元）','principal',create?'':'12000.00','0.00','money')+field('每月还款（元）','payment',create?'':'600.00','0.00','money')+field('下次到期','dueAt','2026-11-22','','date'))+
+    note('保存后会更新家底和资金时间线。')+(create?'':btn('删除这笔贷款','@deleteLoan','danger mt','trash-2')),btn('保存贷款','!loan'))
+}
+
+
+function settings(){
+  return page('设置',section('账本与成员')+surface(item('切换或新建账本','books','book-open','orange','',esc(v.book))+item('家庭成员','family','users','violet'))+
+    section('消息提醒')+reminderList()+
+    section('记账规则')+surface(item('分类规则','rules','tags','blue')+item('周期账规则','rules-time','calendar-clock','violet'))+
+    section('隐私与数据')+surface(item('隐私偏好','privacy','shield-check','green')+item('导出数据','export','download','blue')+item('隐私政策','policy','file-text','sub'))+
+    btn('查看账户注销说明','@deleteInfo','plain mt')+foot('明账','book-open'))
+}
+function privacy(){
+  return page('隐私偏好',feature('shield-check','隐私与数据','选择原图保留多久，管理分析授权。','green')+
+    section('凭证识别')+surface(item('原图留存','@retention','','','',v.retention))+note('删除原图不会影响已入账的流水，但无法再从原图恢复识别结果。')+
+    section('数据分析')+surface(setting('改进服务分析','','analytics'))+note('仅在同意后收集去标识化的使用情况。关闭后仍可以手动记账和导出数据。')+
+    surface(item('明账隐私政策','policy','file-text','blue'),'mt'))
+}
+function family(){
+  return page('家庭成员',title('我们的小家','这里只共享家庭账本，个人账本仍然私密。')+
+    surface(row('林然（我）',v.accessTransferred?'编辑者':'所有者','',`<span class="avatar orange">林</span>`,v.accessTransferred?'':`<span class="yellow">${icon('crown')}</span>`)+
+      ['阿岚','小满'].map((name,i)=>v['removed'+name]?'':row(name,v['role'+name]||(i?'查看者':'编辑者'),v.accessTransferred?'':'member',`<span class="avatar ${i?'violet':'blue'}">${name[1]}</span>`,v.accessTransferred?'':icon('ellipsis'))).join(''))+
+    section('权限说明')+surface(row('所有者','管理成员、账本归属和完整数据导出','',badge('crown','yellow','sq'))+row('编辑者','新增、核对及修改家庭流水','',badge('pen-line','blue','sq'))+row('查看者','查看周刊、报表和家庭家底','',badge('eye','violet','sq')))+
+    btn('退出家庭账本','@leave','plain red mt'),v.accessTransferred?'':btn('邀请家人','invite','','user-round-plus'))
+}
+function invite(){
+  return page('邀请家人',feature('users','邀请加入我们的小家','将邀请码发给家人，7 天内有效。','violet')+
+    surface(`<small>家庭账本邀请码</small><div class="token">MZ · 728 413</div><div class="tear"></div><small>有效期至 11 月 22 日 19:30</small>`,'pad center')+info('仅分享给你信任的人。加入后，对方可按角色查看家庭账本内容。'),btn('复制示例邀请码','!copy','','copy')+btn('查看受邀方页面','accept','plain'),'','longdock')
+}
+function member(){
+  return page('成员权限',feature('user-round',v.memberName||'阿岚','我们的小家 · '+v.access,'blue')+
+    section('访问权限')+surface(option('编辑者','可以记录和修改家庭流水','pick:access:编辑者',v.access==='编辑者')+option('查看者','只能查看家庭账本','pick:access:查看者',v.access==='查看者'))+
+    section('管理成员')+surface(item('转移账本所有权','@transfer','crown','yellow')+item('移除成员','@removeMember','user-round-minus','red')),btn('保存权限','!member'))
+}
+function exportData(blocked=false){
+  const full=blocked||v.scope==='完整账本'
+  return page('导出数据',feature('file-archive','选择导出范围','文件将打包为 ZIP，仅可下载一次。','blue')+
+    surface(option('个人资料','显示名称、个人资料和隐私偏好','pick:scope:个人资料',!full,badge('user-round','blue'))+option('完整账本','账户、分类、流水、预算、目标、账单与贷款','pick:scope:完整账本',full,badge('book-open')),'picker')+
+    (full?surface(read('当前账本',blocked?'我们的小家':esc(v.book))+read('你的角色',blocked?'查看者':'所有者')):'')+
+    (blocked?info('只有账本所有者可以导出完整账本。你仍然可以导出自己的个人资料。',true):note('导出文件含有个人财务信息，请妥善保存。')),btn(blocked?'改为导出个人资料':'创建导出任务',blocked?'!profile':'export-ready'))
+}
+function rulePage(time){
+  const set=time?'rules-time':'rules'
+  const catRules=[['盒马','餐饮','shopping-basket','green'],['滴滴','交通','car','blue'],['优衣库','购物','shopping-bag','violet']]
+  const recurrence=[['网易云音乐','每月 15 日 · 微信钱包','music-2','violet'],['房租','每月 1 日 · 招行储蓄卡','house','aqua']]
+  const data=time?recurrence:catRules
+  for(const extra of (v[time?'newTime':'newCat']||[]))data.push([extra.name,time?extra.freq:extra.cat,'tag','orange'])
+  const rules=data.map(([name,desc,ic,color],i)=>{
+    const key=(time?'rr':'cr')+i,rule=v[key+'obj']
+    if(v[key+'deleted'])return ''
+    return surface(`<div class="ruleline">${row(esc(rule?.name||name),time?esc(rule?.freq||desc):`${esc(rule?.cat||desc)} · 优先级 ${rule?.priority||i+1}`,`rule:${i}`,badge(ic,color),time?cost('¥'+(rule?.sum||[15,'2,800'][i])):'')}${toggle(key,esc(name),time||i!==2)}</div>`+
+      (time?read('下次生成',rule?.next||(i?'12 月 1 日 09:00':'12 月 15 日 09:00')):''),'rule')
+  }).join('')
+  return page('记账规则',`<div class="mt">${seg([['分类规则','rules'],['周期账规则','rules-time']],set)}</div>`+
+    section(time?'周期账规则':'分类规则',time?'待确认':'',time?'pending':'')+rules+
+    note(time?'到期后只生成待确认项，不会自动入账。':'商户名包含关键字时匹配分类。数字越小越优先，已选的分类不会被覆盖。'),btn('新增规则',time?'new-recurring':'new-rule','','plus'))
+}
+function editRule(time,create=false){
+  const i=v.ruleIndex||0,k=(time?'rr':'cr')+i,data=v[k+'obj']
+  const merchant=(data?.name||(time?['网易云音乐','房租'][i]:['盒马','滴滴','优衣库'][i]))
+  const name=(create?'新增':'编辑')+(time?'周期账':'分类')+'规则'
+  const mode=v.frequency||'每月'
+  const content=time?section('交易信息')+surface(select('类型','ruleKind',['支出','收入'])+field('商户或用途','ruleName',create?'':merchant,'如房租')+field('金额（元）','ruleSum',create?'':String(data?.sum||[15,2800][i]),'0.00','money')+select('账户','ruleAccount',accounts,accounts[i])+select('分类','ruleCat',categories,data?.cat||['娱乐','居住'][i]))+
+    section('重复时间')+surface(select('频率','frequency',['每天','每周','每月'],mode)+field('间隔','interval','1','','number','min="1"')+(mode==='每周'?select('星期','weekday',Array.from('一二三四五六日').map(s=>'周'+s)):mode==='每月'?field('每月几号','dayOfMonth',i?'1':'15','','number','min="1" max="31"'):'')+field('时间','time','09:00','','time')+field('开始日期','begins','2026-11-01','','date')+field('结束日期','ends','','不设结束日期','date'))+note('不填结束日期表示持续重复。'+(mode==='每月'?'日期超过当月天数时取月末。':'')):
+    feature('tags','自动归类','仅匹配尚未分类的交易。','blue')+surface(field('商户关键字','ruleName',create?'':merchant,'如盒马')+select('支出分类','ruleCat',categories,data?.cat||['餐饮','交通','购物'][i])+field('优先级','priority',String(data?.priority||i+1),'','number','min="1"'))+note('多个规则匹配时，优先使用数字更小的规则。')
+  return page(name,content+surface(setting('启用规则','','activeRule',create||v[k]!==false),'mt')+(create?'':btn('删除规则','@deleteRule','plain red mt')),btn('保存规则','!rule'))
+}
+function fault(name,heading,text,ico,cta,go,second='',alt=''){
+  return page(name,`<div class="fallback">${feature(ico,heading,text,'orange')}</div>`+btn(cta,go)+(second?btn(second,alt,'plain mt'):''))
+}
+function unavailable(id){
+  switch(id){
+    case 'empty':return page('',result('记下第一笔','账本已准备好，先从今天的一笔消费开始。','pen-line','orange')+btn('手动记一笔','manual','','plus')+btn('上传凭证','capture','plain mt','scan-line')+surface(item('补充月收入','baseline','wallet','blue','有了收入才能计算可安排金额。'),'mt'),'','today')
+    case 'insufficient':return page('',mast('周刊')+result('还需要几笔记录','本周只有一笔流水，暂时无法比较支出。','chart-column','orange')+btn('记一笔','manual')+btn('去核对凭证','inbox','plain mt'),'','weekly')
+    case 'loading':return page('',`<div aria-busy="true" class="skeleton"><div></div><div></div><div></div><div></div><div></div></div>${foot('正在整理账本','loader')}`,'','today')
+    case 'offline':return fault('今天','暂时连不上账本','请检查网络后重试，已填内容会保留在本页。','wifi-off','重新加载','today','返回','back')
+    case 'no-account':return fault('手动记账','先添加支出账户','记下这笔钱从哪里支出，之后可以随时调整。','wallet','添加账户','add-account','返回','back')
+    case 'permission':return fault('拍摄小票','未获得相机权限','可以在微信设置中允许访问相机，或选择其他记账方式。','camera-off','从相册选择','@album','手动填写','manual')
+    case 'capture-error':return fault('识别凭证','没能读清小票','请在光线充足处重新拍摄整张小票。这次没有新增流水。','scan-line','重新拍摄','@camera','手动记一笔','manual')
+    case 'cancelled':return fault('识别凭证','识别已取消','这次提交的凭证没有入账。','circle-x','重新选择','capture','查看收件箱','inbox')
+    case 'import-error':return fault('账单导入','文件没有解析成功','请检查文件格式和金额列名。原账本没有变化。','file-warning','检查列名映射','mapping','重新选择文件','import')
+    case 'import-cancelled':return fault('账单导入','已取消导入','文件中的记录没有写入账本。','file-x','重新选择文件','import','返回流水','transactions')
+    case 'conflict':return page('流水详情',feature('refresh-cw','这笔流水刚被修改','阿岚刚刚更新了这笔记录，你的修改还没有保存。','yellow')+surface(read('原摘要','午餐')+read('阿岚的版本','工作午餐')+read('你填写的摘要','周末聚餐'))+note('先查看最新内容，再决定要保留的摘要。'),btn('查看最新版本','!version'))
+    case 'expired':return fault('家庭邀请','邀请已过期','这份邀请已超过 7 天，请联系账本所有者重新邀请。','clock-3','回到我的账本','today')
+    case 'pro':return fault('明账 Pro','明账 Pro 暂未开放','目前无法购买套餐或管理订单。你仍可以正常记账和查看周刊。','crown','回到今天','today')
+  }
+}
+
+
+const groups=[],all={}
+let group
+function shelf(label){group={label,ids:[]};groups.push(group)}
+function screen(id,name,route,view,tip='',paths=[]){
+  group.ids.push(id)
+  all[id]={id,name,route,view,tip,paths,group:group.label,index:Object.keys(all).length+1}
+}
+shelf('核心页面')
+screen('today','今天','today',today,'点金额展开本月收支和预留款项。轻触眼睛隐藏金额。橙色按钮直接打开数字键盘。',['manual','capture','balance','settings'])
+screen('transactions','每一笔','transactions',transactions,'点流水编辑摘要或分类。右上角文件夹菜单放置导入和回收站，漏斗筛选当前账本。',['detail','filter','pending','calendar','import'])
+screen('weekly','周刊','weekly',weekly,'轻触柱子读出当日支出。点下周行动编辑计划，点分类报表查看构成。',['action','category','budgets','goals','reports'])
+screen('assets','家底','assets',assets,'先看净资产，再按账户、负债逐项核对。时间线将已发生和接下来要还的款分开。',['account','statement','timeline','loan','family'])
+shelf('首次使用')
+screen('login','微信登录','login',login,'不默认勾选协议。未登录时只展示功能介绍。',['policy','guest','intro-goal'])
+const introLabels=['选择目标','收支基线','账本空间','常用账户','订阅提醒','核对设置']
+;['intro-goal','baseline','intro-book','intro-accounts','intro-reminders','intro-check'].forEach((id,i,ids)=>{
+  screen(id,introLabels[i],'onboarding?step='+(i+1),()=>intro(i+1),['选择目前最关心的一件事。','输入后即时显示每月剩余，不将缺失的收入解释为可支配余额。','区分个人和家庭的可见范围。','点选常用账户，或稍后再补。','保留偏好与微信订阅授权两个独立状态。','创建前汇总关键金额，可以返回修改。'][i],[ids[i-1]||'login',ids[i+1]||'today'])
+})
+screen('guest','未登录浏览','today',()=>page('',result('欢迎来到明账','整理日常支出，看看本月还有多少能安排。','book-open','orange')+surface(row('日常记账','手填一笔，或用截图识别','',badge('scan-line'))+row('每周复盘','了解钱花在了哪里','',badge('chart-column','blue'))+row('一起记账','单独建立家庭账本','',badge('users','violet')))+btn('微信登录','login','mt')+foot('登录后才能查看个人流水。'),'','today'),'访客页仅说明能力，点击业务入口时再引导登录。',['login','policy'])
+shelf('日常记账')
+screen('manual','手动记一笔','capture?mode=manual',manual,'输入金额、点选分类，填写商户或用途。键盘右侧是固定的记账按钮。',['capture','success','no-account'])
+screen('capture','凭证识别','capture',capture,'选择相册、拍照或文字。这里复用已有任务，返回页面时能接着核对。',['paste','inbox','running','import'])
+screen('paste','粘贴支付通知','capture',paste,'预览时使用本地示例，不读取系统剪贴板。',['review','capture'])
+screen('inbox','识别收件箱','capture',inbox,'待核对的排在正在处理的前面，处理失败可返回重试。',['review','duplicate','capture-error'])
+screen('running','识别中','capture',()=>working(),'支持离开页面继续记录。识别完成后从收件箱进入。',['inbox','cancelled'])
+screen('review','消费核对','capture',()=>review(),'金额、用途、账户和分类放在一张可编辑的凭证上。',['draft-pay','duplicate','success'])
+screen('draft-pay','还款凭证核对','capture',()=>review(true),'识别到还款后，区分来源账户、还款对象和对应账单。',['statement','add-account','success'])
+screen('duplicate','疑似重复','capture',duplicate,'保留已有流水，默认建议跳过重复项。仍要记入时再确认一次。',['inbox','detail'])
+screen('success','入账成功','capture',success,'展示本次结果，可查流水或直接再记一笔。',['transactions','manual'])
+shelf('流水管理')
+screen('balance','可安排金额','today',balance,'列出月收入、固定支出、目标、当月消费与未偿的期初欠款。',['today','monthly'])
+screen('books','切换账本','today',books,'始终标出当前账本和共享范围。',['intro-book','family'])
+screen('detail','流水详情与编辑','record?view=detail',detail,'可改摘要、分类、备注。移除时说明保留期，支持从回收站恢复。',['recycle','conflict'])
+screen('filter','筛选流水','record?view=filter',filter,'在应用前保留当前结果，提供一步重置。',['transactions','pending'])
+screen('recycle','回收站','record?view=recycle',recycle,'明确恢复后对余额与报表的影响。',['detail','transactions'])
+screen('calendar','收支日历','transactions',calendar,'按日期切换下方列表。蓝色和橙色分别标出实际流水及到期事件。',['timeline','transactions'])
+screen('pending','待确认','transactions',pending,'区分规则生成的周期账和凭证识别结果。',['occurrence','inbox'])
+screen('occurrence','本期周期账','occurrence',occurrence,'确认和跳过只影响本期。技术标识收起，点记录信息可查。',['pending','edit-recurring'])
+shelf('账单导入')
+screen('import','选择文件','import',importHome,'展示可解析的格式。文件选择器使用本地示例。',['file','import-error'])
+screen('file','导入设置','import',fileSetup,'按来源预填默认值，将较少使用的列名映射收起。',['mapping','importing'])
+screen('mapping','列名映射','import',mapping,'优先展示日期、商户和金额。其余字段可以展开填写。',['file','import-review'])
+screen('importing','解析账单','import',()=>working(true),'本页固定在解析中供检查，点击查看解析预览继续。',['import-review','import-cancelled'])
+screen('import-review','核对与去重','import',importReview,'可逐行取消。疑似重复项默认跳过，错误行保留行号。',['mapping','import-done'])
+screen('import-done','导入完成','import',()=>page('导入结果',result(`已导入 ${4-v.skip.length} 笔`,'微信账单 · 2026 年 11 月')+surface(read('已写入流水',`${4-v.skip.length} 笔`)+read('跳过',`${v.skip.length} 笔`)+read('无法解析','1 行'))+note('第 6 行缺少交易时间。修正文件后可以再次导入。'),btn('查看流水','transactions')+btn('导入其他文件','import','plain'),'','longdock'),'把成功、跳过、解析失败分别列出。',['import','transactions'])
+shelf('周刊与计划')
+screen('action','下周行动','report?view=action',action,'从本周支出的主要类别出发，写下一件具体可做的事。',['weekly','category'])
+screen('reports','报表入口','weekly',reports,'从周刊进入，集中查看已有的分类、月度和年度报表。',['monthly','category','yearly'])
+screen('category','分类报表','report?view=category',categoryReport,'每项都保留名称、百分比和金额，不依赖环形图辨色。',['budgets','transactions'])
+screen('monthly','月度现金流','report?view=monthly',monthly,'将收入与日常支出放在同一比例尺上，并说明与可安排金额的区别。',['balance','category'])
+screen('yearly','年度趋势','report?view=yearly',yearly,'点月份读数。只展示有数据的月份，未结束的月份单独说明。',['monthly','reports'])
+for(const budget of [true,false]){
+  const name=budget?'预算':'储蓄目标',id=budget?'budget':'goal',route='report?view='+id
+  screen(id+'s',budget?'本月预算':'储蓄目标',route,()=>plans(budget),'点任一项进入编辑，底部可直接新增。',['new-'+id,'edit-'+id])
+  for(const add of [false,true])screen((add?'new-':'edit-')+id,(add?'新增':'编辑')+name,route,()=>editPlan(budget,add),budget?'同一个月每个分类对应一个预算，编辑时不能切换分类。':'目标、已存和日期可以分别调整。',[id+'s','weekly'])
+}
+shelf('账户与还款')
+screen('account','账户详情','account?view=account',account,'余额和尾号用于识别账户。开关决定是否参与净资产汇总。',['edit-account','assets'])
+screen('edit-account','编辑账户','account?view=account-edit',()=>accountEdit(),'已有关联记录时锁定账户类型，说明校准余额的影响。',['account','add-account'])
+screen('add-account','新增账户','account?view=account-edit',()=>accountEdit(true),'只收集必要信息，识别别名和尾号可不填。',['account','assets'])
+screen('statement','信用卡账单','account?view=statement',statement,'本期总额、已还金额和剩余应还分开，只有尚未还清时显示记还款。',['repay','timeline'])
+screen('repay','记录还款','account?view=statement',repay,'输入后即时预览还款后余额，提交前明确这一步不会扣款。',['statement','assets'])
+screen('timeline','资金时间线','account?view=timeline',timeline,'到期事件按时间排列，已发生的流水另列。',['calendar','loan','statement'])
+screen('liabilities','信用卡与贷款','account?view=loan-edit',loans,'从家底进入负债管理，分清信用卡账单和贷款本金。',['statement','loan','new-loan'])
+screen('loan','贷款详情','account?view=loan',loan,'先查看剩余本金和下次还款日，再决定是否调整。',['edit-loan','timeline'])
+screen('edit-loan','编辑贷款','account?view=loan-edit',()=>loanEdit(),'删除前再次说明对既有流水的影响。',['loan','liabilities'])
+screen('new-loan','新增贷款','account?view=loan-edit',()=>loanEdit(true),'填入本金、每月还款额和下次到期日。',['liabilities','timeline'])
+shelf('家庭与规则')
+screen('family','家庭成员','family',family,'明确列出所有者、编辑者和查看者的权限差异。',['member','invite','accept'])
+screen('member','管理成员','family',member,'角色选择与移除、转移所有权分开，后两者需二次确认。',['family','invite'])
+screen('invite','邀请家人','family',invite,'展示 7 天有效期。此处使用演示码，不能用来加入真实账本。',['accept','expired'])
+screen('accept','接受邀请','family',()=>page('家庭邀请',result('加入「我们的小家」','林然邀请你一起记账。','users','violet')+surface(read('加入后身份','编辑者')+read('有效期至','11 月 22 日 19:30'))+info('你可以查看和编辑这本家庭账，成员看不到你的个人账本。'),btn('接受邀请','!accept')+btn('暂不加入','today','plain'),'','longdock'),'接受前说明身份与数据共享范围。',['family','expired'])
+for(const time of [false,true]){
+  const name=time?'周期账规则':'分类规则',base=time?'recurring':'rule',route='rules?view='+(time?'recurring':'category')
+  screen(time?'rules-time':'rules',name,route,()=>rulePage(time),time?'只生成待确认记录。关闭开关停止后续生成。':'开关负责启停，点商户可编辑匹配条件。',['new-'+base,'edit-'+base])
+  for(const add of [false,true])screen((add?'new-':'edit-')+base,(add?'新增':'编辑')+name,route,()=>editRule(time,add),time?'频率决定日期字段。结束日期可选。':'商户关键字、分类及优先级分行填写。',[time?'rules-time':'rules','settings'])
+}
+shelf('设置与隐私')
+screen('settings','设置','settings',settings,'按账本、提醒、规则和数据分组。调试功能仅在开发环境显示。',['books','rules','privacy','export'])
+screen('privacy','隐私偏好','privacy',privacy,'默认识别完成后删除原图。分析开关保持独立，初始关闭。',['policy','export'])
+screen('policy','隐私政策','privacy-policy',policyView,'沿用小程序内 2026 年 8 月 13 日版政策文本。阅读后返回原页面。',['privacy','login'])
+screen('export','导出数据','export',()=>exportData(),'个人资料与完整账本分开，只有所有者可以导出完整账本。',['export-denied','export-ready'])
+screen('export-denied','成员权限限制','export',()=>exportData(true),'成员仍可导出自己的资料。',['export','family'])
+screen('export-ready','文件已生成','export',()=>page('导出数据',result(v.downloaded?'文件已保存':'导出文件已就绪','明账 · '+v.scope+' · ZIP','file-archive','green')+surface(read('有效期至','11 月 16 日 19:30')+read('剩余下载次数',v.downloaded?'0 次':'1 次'))+note('下载后链接失效。需要再次获取时，请重新导出。'),btn(v.downloaded?'完成':'下载一次性文件',v.downloaded?'settings':'!download')),'本地预览仅呈现下载前后状态，不创建文件。',['export','settings'])
+screen('dev','开发环境调试','dev',()=>page('服务端调试',title('连接明账服务','仅开发和体验环境可见。')+surface(read('当前环境','develop')+field('服务地址','localURL','http://127.0.0.1:8080','','url'))+note('填写服务根地址，不包含 /api/v1。真机调试时使用可访问的局域网或 HTTPS 地址。')+btn('保存并检查连接','!debug','mt')+surface(item('微信登录','login','message-circle','green')+item('回到今天','today','house'),'mt')),'预览不请求服务地址。正式版没有此入口。',['settings','login'])
+screen('pro','Pro 未开放','pro',()=>unavailable('pro'),'源码保留的未注册页面。独立展示关闭状态，不增加付费入口。',['today'])
+shelf('状态与反馈')
+;[
+  ['empty','首笔记账','today','不显示虚构的可用余额，提供记账和补充收入两个入口。','manual'],
+  ['insufficient','周刊数据不足','weekly','样本不足时不推断变化。','weekly'],
+  ['loading','同步中','today','保留整体结构和可返回的导航。','today'],
+  ['offline','网络异常','today','允许重试，不用空数据冒充成功。','today'],
+  ['no-account','缺少账户','capture?mode=manual','先添加一个账户，完成后回到记账页。','add-account'],
+  ['permission','相机未授权','capture','不反复弹出授权框，保留相册和手动输入。','capture'],
+  ['capture-error','凭证识别失败','capture','解释原因，给出重拍和手填两个选择。','capture'],
+  ['cancelled','取消识别','capture','取消后显示未入账结果。','inbox'],
+  ['import-error','解析失败','import','保留已选文件和字段信息。','mapping'],
+  ['import-cancelled','取消导入','import','确认没有产生新流水。','transactions'],
+  ['conflict','家庭编辑冲突','record?view=detail','逐项展示冲突，不直接覆盖其他成员的修改。','detail'],
+  ['expired','家庭邀请过期','family','失效后不会展示家庭账本数据。','invite']
+].forEach(([id,name,route,tip,next])=>screen(id,name,route,()=>unavailable(id),tip,[next]))
+
+
+const directory=Object.keys(all),art={dusk:horizon(true),dawn:horizon(false)}
+const app=$('#app')
+let current='today',board=0,stack=[],savedY=0,preview=false
+const no=id=>String(all[id].index).padStart(2,'0')
+function routeOf(route){
+  if(route==='pro')return 'flows/pages/pro/index · 未注册'
+  const [path,query]=route.split('?')
+  return (path==='login'?'auth/':tabInfo.some(([id])=>id===path)?'':'flows/')+'pages/'+path+'/index'+(query?'?'+query:'')
+}
+function studio(){
+  return `<header class="studio"><div class="logo">${mark()}<strong>明账</strong><span>小程序设计稿</span></div><div class="modes">${button(icon('layout-grid',16)+'页面总览','@gallery',!preview?'on':'')}${button(icon('play',16)+'交互预览','@focus',preview?'on':'')}</div><div class="tools"><span>${directory.length} 张画板</span>${ib(themeDark()?'sun':'moon','@theme',themeDark()?'切换浅色':'切换深色','iconbtn',18)}</div></header>`
+}
+function resize(){
+  $$('.device').forEach(d=>{
+    if(!preview){d.style.setProperty('--s',d.clientWidth/390);return}
+    if(innerWidth<=520){d.removeAttribute('style');return}
+    const s=Math.min(1,(d.parentNode.clientHeight-44)/844,(d.parentNode.clientWidth-42)/390)
+    d.style.cssText=`--s:${s};width:${390*s}px;height:${844*s}px`
+  })
+}
+function gallery(index=board){
+  preview=false;board=index;document.body.className=''
+  const g=groups[board]
+  app.innerHTML=studio()+`<main class="gallery"><nav class="shelf">${groups.map((g,i)=>button(g.label,`@board:${i}`,i===board?'on':'')).join('')}<span class="hint">点按画板进入预览</span></nav><div class="grid ${index===0?'core':''}">${g.ids.map(id=>`<div class="tile" role="button" tabindex="0" data-to="@open:${id}" aria-label="预览${all[id].name}"><div class="device" inert>${all[id].view()}</div><div class="caption"><span>${no(id)}</span>${all[id].name}${icon('arrow-up-right',16)}</div></div>`).join('')}</div></main>`
+  resize()
+  $('.shelf .on').scrollIntoView({block:'nearest',inline:'nearest'})
+}
+function inspect(id,scroll=0){
+  preview=true;document.body.className='focus';current=id
+  const s=all[id],prevY=$('.catalog')?.scrollTop||0
+  app.innerHTML=studio()+`<div class="workspace"><aside class="catalog">${groups.map(g=>`<h3>${g.label}</h3>`+g.ids.map(k=>button(`<span>${no(k)}</span>${all[k].name}`,`@open:${k}`,k===id?'on':'')).join('')).join('')}</aside><div class="stage"><div class="device">${s.view()}</div></div><aside class="notes"><small>${s.group}　/　${no(id)}</small><h2>${s.name}</h2><p>${s.tip}</p><div class="between">${button(icon('chevron-left',15)+'上一张','@step:-1')}${button('下一张'+icon('chevron-right',15),'@step:1')}</div><h3>页面路径</h3><code>${routeOf(s.route)}</code><h3>关联画板</h3>${s.paths.filter(k=>all[k]).map(k=>button(all[k].name+icon('arrow-up-right',15),'@open:'+k,'relate')).join('')}<h3>预览说明</h3><p class="sub">所有数据均为示例。授权、上传和保存只演示界面变化。按 ← → 浏览，Esc 返回总览。</p>${button(icon('rotate-ccw',16)+'重置演示','@reset','link')}</aside></div>`
+  resize()
+  $('.catalog').scrollTop=prevY
+  $('.catalog .on').scrollIntoView({block:'nearest'})
+  $('.screen').scrollTop=scroll
+}
+grain()
+document.body.insertAdjacentHTML('afterbegin',definitions())
+document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'
+addEventListener('resize',resize)
+const start=location.hash.slice(1)
+if(Object.hasOwn(all,start))inspect(start)
+else if(innerWidth<=520&&!start)inspect('today')
+else gallery(/^board-\d+$/.test(start)&&groups[Number(start.slice(6))]?Number(start.slice(6)):0)
+
+
+const reduced=matchMedia('(prefers-reduced-motion:reduce)')
+let sheetClose
+function toast(text,warning=false){
+  $('.toast')?.remove()
+  const host=$('.overlay')||$('.phone')
+  host.insertAdjacentHTML('beforeend',`<div class="toast" role="status">${icon(warning?'circle-alert':'check',18)}${esc(text)}</div>`)
+  const el=$('.toast')
+  setTimeout(()=>el.remove(),2350)
+}
+function panel(label,body){
+  const prior=document.activeElement
+  const phone=$('.phone')
+  phone.insertAdjacentHTML('beforeend',`<div class="overlay"><button class="scrim" tabindex="-1" data-to="close" aria-label="关闭"></button><div class="sheet" role="dialog" aria-modal="true" aria-label="${label}"><div class="grip"></div><div class="sheethead"><h2>${label}</h2>${ib('x','close','关闭')}</div>${body}</div></div>`)
+  const el=$('.sheet'),layer=$('.overlay'),backdrop=$('.scrim'),grip=$('.grip')
+  const held=$$('.phone> :is(.screen,.chrome,.dock,.tabs)')
+  held.forEach(x=>x.inert=true)
+  el.querySelector('input')?.focus({preventScroll:true})
+  if(!el.contains(document.activeElement))el.querySelector('button').focus({preventScroll:true})
+  const h=el.offsetHeight
+  let pos=h,velocity=0,dest=0,last=0,frame=0,samples=[],grab=0,scale=1
+  function draw(){
+    el.style.transform=`translateY(${Math.round(pos*100)/100}px)`
+    backdrop.style.opacity=Math.min(1,Math.max(0,1-pos/h))
+  }
+  function step(t){
+    const dt=Math.min(.03,(t-last)*.001)
+    last=t
+    const w=2*Math.PI/.32,damping=samples.length?.84:1
+    for(let j=0;j<4;j++){
+      velocity+=((dest-pos)*w*w-2*w*damping*velocity)*dt/4
+      pos+=velocity*dt/4
+    }
+    draw()
+    if(Math.abs(dest-pos)>.2||Math.abs(velocity)>5)frame=requestAnimationFrame(step)
+    else{pos=dest;velocity=0;draw();if(dest===h)finish()}
+  }
+  function finish(){
+    cancelAnimationFrame(frame)
+    layer.remove()
+    held.forEach(x=>x.inert=false)
+    prior?.focus({preventScroll:true})
+    sheetClose=null
+  }
+  function spring(target){
+    cancelAnimationFrame(frame)
+    dest=target
+    if(reduced.matches){pos=target;draw();if(target===h)finish();return}
+    last=performance.now()
+    frame=requestAnimationFrame(step)
+  }
+  sheetClose=instant=>instant?finish():spring(h)
+  grip.onpointerdown=e=>{
+    cancelAnimationFrame(frame)
+    grip.setPointerCapture(e.pointerId)
+    scale=el.getBoundingClientRect().height/el.offsetHeight
+    grab=e.clientY/scale-pos
+    samples=[[e.timeStamp,pos]]
+  }
+  grip.onpointermove=e=>{
+    if(!grip.hasPointerCapture(e.pointerId))return
+    const y=e.clientY/scale-grab
+    pos=y<0?y*h*.55/(h-y*.55):y
+    samples.push([e.timeStamp,pos])
+    samples=samples.filter(([t])=>e.timeStamp-t<=100)
+    draw()
+  }
+  grip.onpointerup=grip.onpointercancel=e=>{
+    if(!grip.hasPointerCapture(e.pointerId))return
+    const [t,p]=samples[0]
+    velocity=(pos-p)*1000/Math.max(12,e.timeStamp-t)
+    if(e.type==='pointercancel')velocity=0
+    const predicted=pos+velocity*.499
+    spring(predicted>h*.48?h:0)
+  }
+  draw();spring(0)
+}
+function modal(kind){
+  const intro=text=>`<p class="intro">${text}</p>`
+  const confirm=(title,copy,action,to,danger=true)=>panel(title,intro(copy)+btn(action,to,danger?'solidred':'')+btn('取消','close','plain'))
+  switch(kind){
+    case 'menu':return panel('明账 · 交互预览',surface(item('页面总览','@gallery','layout-grid','blue')+item(themeDark()?'浅色外观':'深色外观','@theme',themeDark()?'sun':'moon','violet')+item('重置演示','@reset','rotate-ccw','orange'))+note('本地设计稿使用示例数据，不连接微信、银行或账本服务。'))
+    case 'ledger':return panel('流水管理',surface(item('导入账单','import','file-up','blue')+item('回收站','recycle','trash-2','orange','','保留 30 天')))
+    case 'album':return panel('选择凭证',intro('一次最多选择 9 张，预览使用示例截图。')+surface(item('提交 3 张示例截图','running','images','blue')+item('核对单张示例','review','image','orange')))
+    case 'camera':return panel('拍摄小票',intro('只在拍照时请求相机权限。')+btn('使用示例小票','review')+btn('暂不授权','permission','plain'))
+    case 'file':return panel('从微信聊天选择',intro('预览使用演示账单，不读取本地文件。')+surface(item('微信账单 · 2026-11.xlsx','file','file-spreadsheet','green','34 KB')))
+    case 'category':return panel('新增分类',surface(field('分类名称','newCategory','','例如，加油','text','maxlength="12"'))+btn('添加并选中','!category'))
+    case 'subscribe':return panel('微信订阅授权',intro('仅为已开启的提醒请求订阅。预览不会发送微信通知。')+surface(item('仅本次允许','authorize:已授权一次','bell','orange')+item('持续允许','authorize:已持续授权','calendar-days','blue'))+btn('暂不授权','close','plain'))
+    case 'retention':return panel('识别原图留存',surface(['识别完成后删除','保留 30 天'].map(n=>option(n,'','pick:retention:'+n,v.retention===n)).join(''))+note('原图删除后不可恢复。'))
+    case 'deleteInfo':return panel('账户注销说明',intro('当前暂未开放账户注销。你可以先导出自己的资料。')+btn('导出个人资料','!profile')+btn('知道了','close','plain'))
+    case 'leave':return v.accessTransferred?confirm('退出家庭账本？','退出后无法再查看这本家庭账。个人账本不受影响。','确认退出','!leave'):panel('先转移所有权',intro('你是当前账本的所有者。选择其他家庭成员接管账本后才可以退出。')+btn('管理成员','member')+btn('取消','close','plain'))
+    case 'recycle':return confirm('移到回收站？','本笔不再计入账本，30 天内可在回收站恢复。','移到回收站','!delete')
+    case 'cancelImport':return confirm('取消导入？','已选择的草稿不会写入账本。','确认取消','import-cancelled')
+    case 'cancelTask':return confirm('取消本次识别？','本次凭证不会入账，其他任务不受影响。','确认取消','cancelled')
+    case 'duplicate':return confirm('两笔都要保留？','本月将再增加一笔 ¥68.60 的支出。','仍然入账','!duplicate',false)
+    case 'transfer':return confirm('转移账本所有权？',`${v.memberName||'阿岚'} 将可以管理成员和导出完整家庭账本。`,'确认转移','!transfer')
+    case 'removeMember':return confirm(`移除${v.memberName||'阿岚'}？`,'移除后，对方将无法查看这本家庭账。已有记录仍然保留。','移除成员','!removeMember')
+    case 'deleteLoan':return confirm('删除这笔贷款？','删除后不再计入家底，已有的还款流水会保留。','删除贷款','!deleteLoan')
+    case 'deleteRule':return confirm('删除这条规则？','只会停止后续匹配，已有流水不变。','删除规则','!deleteRule')
+  }
+}
+const defaults=structuredClone({initial,wallets,records,budgets,goals,accounts,categories})
+function resetDemo(){
+  const d=structuredClone(defaults)
+  v=d.initial
+  for(const [list,key] of [[wallets,'wallets'],[records,'records'],[budgets,'budgets'],[goals,'goals'],[accounts,'accounts'],[categories,'categories']])list.splice(0,list.length,...d[key])
+  stack=[]
+}
+function refresh(){inspect(current,$('.screen').scrollTop)}
+function openBoard(id){
+  resetDemo()
+  if(id==='member')v.memberName='阿岚'
+  inspect(id)
+  updateHash(id)
+}
+function updateHash(id){history.replaceState(null,'','#'+id)}
+function go(id,reverse=false,scroll=0){
+  if(!all[id])return
+  const home=tabInfo.some(([tab])=>id===tab)
+  if(id===current){$('.screen').scrollTop=0;return}
+  if(home)stack=[]
+  else if(!reverse)stack.push([current,$('.screen').scrollTop])
+  if(id==='detail'&&!reverse){delete v.editName;delete v.editCategory;delete v.editNote}
+  if(id==='filter')v.tempFilter=v.filter
+  if(id==='export')v.downloaded=false
+  if(id==='success')stack=[]
+  if(['new-rule','new-recurring','edit-recurring','edit-rule'].includes(id)&&!reverse){
+    for(const k of ['ruleName','ruleAccount','ruleCat','ruleSum','priority','frequency','activeRule','begins','ends','weekday','dayOfMonth','time'])delete v[k]
+    if(id.startsWith('new'))v.ruleIndex=0
+  }
+  if(/^(new|edit)-(budget|goal)$/.test(id)){
+    for(const k of ['goalName','goalTarget','goalSaved','goalDate','budgetCat','budgetVal'])delete v[k]
+  }
+  if(id==='new-loan')for(const k of ['loanTitle','principal','payment','dueAt'])delete v[k]
+  if(['add-account','edit-account'].includes(id))for(const k of ['accName','bankName','tail','accVal','accType','alias'])delete v[k]
+  inspect(id,scroll)
+  updateHash(id)
+  if(!reduced.matches){
+    const direction=reverse?-1:1
+    $('.phone .screen').animate([{opacity:.4,transform:`translateX(${home?0:direction*22}px)`},{opacity:1,transform:'translateX(0)'}],{duration:home?135:220,easing:'cubic-bezier(.2,.75,.32,1)'})
+  }
+}
+function back(){
+  const prior=stack.pop()
+  if(prior){go(prior[0],true,prior[1]);return}
+  const parent={'首次使用':'guest','周刊与计划':'weekly','账户与还款':'assets','流水管理':'transactions','账单导入':'transactions','家庭与规则':'settings','设置与隐私':'today'}
+  go(parent[all[current].group]||'today',true)
+}
+function change(key,val,msg=''){v[key]=val;refresh();if(msg)toast(msg)}
+function done(id,text){go(id);toast(text)}
+function getVal(k){return ($(`[data-key="${k}"]`)?.value??v[k]??'').trim()}
+function valid(k,zero=false){
+  const n=getVal(k)
+  return /^\d{1,8}(\.\d{1,2})?$/.test(n)&&(zero||cents(n)>0)
+}
+function invalid(k,text){
+  const input=$(`[data-key="${k}"]`)
+  if(input){
+    input.setAttribute('aria-invalid','true')
+    input.focus({preventScroll:true})
+    input.closest('.field,.inputmoney,.surface')?.scrollIntoView({block:'nearest'})
+  }
+  toast(text,true)
+}
+function addExpense(name,cat,fen,account,day=15){
+  v.added.unshift([name,cat,fen,'19:30',day,account])
+  v.removed=v.removed.map(i=>i+1)
+  v.lastName=name;v.lastAccount=account;v.lastFen=fen
+}
+function actionFor(cmd){
+  switch(cmd){
+    case 'agree':return change('accepted',!v.accepted)
+    case 'login':if(v.accepted)modalLogin();return
+    case 'base':
+      for(const k of ['income','fixed','saving'])if(getVal(k)&&!valid(k,true))return invalid(k,'请填写有效金额，最多两位小数')
+      return go('intro-book')
+    case 'book':return v.name.trim()?go('intro-accounts'):invalid('name','给账本起个名字')
+    case 'createBook':v.book=v.name;return done('empty','账本已创建')
+    case 'hide':return change('private',!v.private)
+    case 'resetFilter':v.filter=v.tempFilter='全部';return current==='filter'?go('transactions'):refresh()
+    case 'applyFilter':
+      v.filter=v.tempFilter
+      if(['待确认','疑似重复'].includes(v.filter)){v.filter='全部';return go(v.tempFilter==='待确认'?'pending':'duplicate')}
+      return go('transactions')
+    case 'delete':
+      v.removed.push(v.entry)
+      return done('transactions','已移到回收站，可在 30 天内恢复')
+    case 'saveEntry':{
+      if(!getVal('editName'))return invalid('editName','请填写摘要')
+      const row=[...v.added,...records][v.entry]
+      row[0]=getVal('editName');row[1]=getVal('editCategory')
+      v['ed'+v.entry]={note:getVal('editNote')}
+      return done('transactions','流水已更新')
+    }
+    case 'version':v.entry=0;records[0][0]='工作午餐';return go('detail')
+    case 'another':v.manual='';v.merchant='';return go('manual')
+    case 'post':
+      if(!valid('manual'))return invalid('manual','请填写大于 0 的支出金额')
+      if(!getVal('merchant'))return invalid('merchant','请填写商户或用途')
+      addExpense(v.merchant,v.category,cents(v.manual),v.account)
+      v.manual=v.merchant=''
+      return go('success')
+    case 'category':{
+      const n=v.newCategory?.trim()
+      if(!n){modal('category');return invalid('newCategory','请填写分类名称')}
+      if(!categories.includes(n))categories.push(n)
+      v.category=v.draftCategory=v.budgetCat=n
+      v.newCategory=''
+      refresh();return toast('已选中'+n)
+    }
+    case 'paste':return change('pasteText',paymentText)
+    case 'extract':return v.pasteText?.trim()?go('review'):invalid('pasteText','请先输入支付通知')
+    case 'refresh':return toast('收件箱已是最新状态')
+    case 'review':
+      if(!valid('draftSum'))return invalid('draftSum','请填写有效金额')
+      if(!getVal('draftName'))return invalid('draftName','请填写商户或用途')
+      addExpense(getVal('draftName'),getVal('draftCategory'),cents(getVal('draftSum')),getVal('draftAccount'))
+      v.reviewed=true;v.uploads=Math.max(0,v.uploads-1);return go('success')
+    case 'draftpay':case 'repay':{
+      const key=cmd==='repay'?'repay':'draftRepay'
+      if(!valid(key)||cents(getVal(key))>pendingAmount())return invalid(key,'请输入不超过剩余应还的金额')
+      v.paid+=cents(getVal(key));v.repay=String(pendingAmount()/100)
+      return done('statement','已记录还款，没有发起扣款')
+    }
+    case 'full':return change('repay',(pendingAmount()/100).toFixed(2))
+    case 'omit':case 'duplicate':
+      v.omitted=true;v.uploads=Math.max(0,v.uploads-1)
+      if(cmd==='omit')return done('inbox','已跳过，原流水已保留')
+      addExpense('盒马鲜生','餐饮',6860,'微信钱包');return go('success')
+    case 'skip':case 'confirm':
+      v.occurrence=cmd==='skip'?'已跳过':'已入账'
+      if(cmd==='confirm')addExpense('网易云音乐','娱乐',1500,'微信钱包')
+      refresh();return toast(v.occurrence)
+    case 'mapping':return done('import-review','已重新应用列名映射')
+    case 'import':
+      importLines.forEach(([n,c,f],i)=>{if(!v.skip.includes(i))addExpense(n,c,f,v.importAccount||'微信钱包',12)})
+      return go('import-done')
+    case 'action':return getVal('action')?done('weekly','下周行动已更新'):invalid('action','请写下下周行动')
+    case 'budget':{
+      if(!valid('budgetVal'))return invalid('budgetVal','请填写预算金额')
+      const index=v.planIndex||0
+      if(current==='new-budget'){
+        if(budgets.some(r=>r[0]===getVal('budgetCat')))return invalid('budgetCat','这个分类已有预算，请直接编辑')
+        budgets.push([getVal('budgetCat'),cents(getVal('budgetVal'))])
+      }else budgets[index][1]=cents(getVal('budgetVal'))
+      return done('budgets','预算已保存')
+    }
+    case 'goal':{
+      if(!getVal('goalName'))return invalid('goalName','请填写目标名称')
+      if(!valid('goalTarget'))return invalid('goalTarget','请填写目标金额')
+      if(!valid('goalSaved',true))return invalid('goalSaved','请输入已存金额，未存请填 0')
+      const index=current==='new-goal'?goals.length:(v.planIndex||0)
+      goals[index]=[getVal('goalName'),cents(getVal('goalTarget')),cents(getVal('goalSaved')),getVal('goalDate'),goals[index]?.[4]||'flag',goals[index]?.[5]||'green']
+      return done('goals','储蓄目标已更新')
+    }
+    case 'account':{
+      if(!getVal('accName'))return invalid('accName','请填写账户名称')
+      if(!valid('accVal',true))return invalid('accVal','请填写当前余额，暂无余额填 0')
+      if(getVal('tail')&&!/^\d{4}$/.test(getVal('tail')))return invalid('tail','请填写四位数字')
+      const i=current==='add-account'?wallets.length:(v.acct||0),old=wallets[i]
+      const n=getVal('accName'),tail=getVal('tail')
+      wallets[i]=[n,(v.accType||old?.[1].split(' · ')[0]||'现金')+(tail?' · '+tail:''),cents(getVal('accVal')),old?.[3]||'#2b76db',old?.[4]||'wallet']
+      v['bank'+i]=getVal('bankName')||n
+      v['aliases'+i]=getVal('alias')
+      if(!accounts.includes(n))accounts.push(n)
+      v.acct=i
+      if(stack.at(-1)?.[0]==='intro-accounts')v.selected.push(accounts.indexOf(n))
+      if(stack.at(-1)?.[0]==='no-account'){v.account=n;return done('manual','账户已添加')}
+      if(stack.length){back();return toast('账户已保存')}
+      return done('assets','账户已保存')
+    }
+    case 'deleteLoan':v.loanRemoved=true;return done('liabilities','贷款记录已删除')
+    case 'loan':
+      if(!getVal('loanTitle'))return invalid('loanTitle','请填写贷款名称')
+      if(!valid('principal'))return invalid('principal','请填写剩余本金')
+      if(!valid('payment'))return invalid('payment','请填写每月还款金额')
+      v.loanRemoved=false;return done('loan','贷款已保存')
+    case 'rule':case 'deleteRule':{
+      const time=current.includes('recurring'),key=(time?'rr':'cr')+(v.ruleIndex||0)
+      if(cmd==='deleteRule')v[key+'deleted']=true
+      else{
+        if(!getVal('ruleName'))return invalid('ruleName','请填写商户名称')
+        if(time&&getVal('frequency')==='每月'&&!(+getVal('dayOfMonth')>=1&&+getVal('dayOfMonth')<=31))return invalid('dayOfMonth','请输入 1 至 31 之间的日期')
+        if(time&&getVal('ends')&&getVal('begins')>getVal('ends'))return invalid('ends','结束日期不能早于开始日期')
+        if(time&&!valid('ruleSum'))return invalid('ruleSum','请填写有效金额')
+        const rule={name:getVal('ruleName'),cat:getVal('ruleCat'),sum:getVal('ruleSum'),priority:esc(getVal('priority'))}
+        let dest=key
+        if(time){
+          rule.freq=getVal('frequency')+' · '+getVal('ruleAccount')
+          rule.next=esc(getVal('begins')+' '+getVal('time'))
+        }
+        if(current.startsWith('new')){
+          const list=v[time?'newTime':'newCat']??=[]
+          dest=(time?'rr':'cr')+((time?2:3)+list.length)
+          list.push(rule)
+        }
+        v[dest+'obj']=rule;v[dest]=v.activeRule??true
+      }
+      return done(time?'rules-time':'rules',cmd==='rule'?'规则已保存':'规则已删除')
+    }
+    case 'member':v['role'+(v.memberName||'阿岚')]=v.access;return done('family','成员权限已保存')
+    case 'transfer':v['role'+(v.memberName||'阿岚')]='所有者';v.accessTransferred=true;return done('family','所有权已转移')
+    case 'removeMember':v['removed'+(v.memberName||'阿岚')]=true;return done('family','已移除成员')
+    case 'leave':v.book='我的账本';return done('today','已退出家庭账本')
+    case 'copy':
+      if(!navigator.clipboard)return toast('预览码 MZ · 728 413')
+      return navigator.clipboard.writeText('MZ728413').then(()=>toast('演示码已复制'),()=>toast('预览码 MZ · 728 413'))
+    case 'accept':v.book='我们的小家';return done('today','已加入家庭账本')
+    case 'profile':v.scope='个人资料';return go('export')
+    case 'download':return change('downloaded',true,'下载完成 · 仅为演示')
+    case 'debug':return toast('预览模式不会连接真实服务')
+  }
+}
+function modalLogin(){
+  panel('微信隐私授权','<p class="intro">登录后同步你的账户与账本。当前为原型演示，不会读取微信信息。</p>'+btn('同意并继续','intro-goal','wechat')+btn('暂不登录','guest','plain'))
+}
+function interact(to,el){
+  if(to==='close')return sheetClose?.(false)
+  sheetClose?.(true)
+  const [code,arg,value]=to.split(':')
+  switch(code){
+    case '@theme':
+      document.documentElement.dataset.theme=themeDark()?'light':'dark'
+      return preview?refresh():gallery()
+    case '@open':savedY=preview?savedY:scrollY;return openBoard(arg)
+    case '@board':board=Number(arg);savedY=0;resetDemo();gallery(board);updateHash('board-'+board);return
+    case '@gallery':{
+      const idx=preview?groups.findIndex(g=>g.ids.includes(current)):board
+      if(board!==idx)savedY=0
+      resetDemo();gallery(idx);updateHash('board-'+idx);scrollTo(0,savedY);return
+    }
+    case '@focus':if(!preview){savedY=scrollY;openBoard(groups[board].ids[0])}return
+    case '@step':return openBoard(directory[(directory.indexOf(current)+Number(arg)+directory.length)%directory.length])
+    case '@reset':openBoard(current);return toast('演示数据已重置')
+    case 'back':return back()
+    case 'digit':{
+      let next=v.manual
+      if(arg==='clear')next=''
+      else if(arg==='back')next=next.slice(0,-1)
+      else if(arg==='.'&&!next)next='0.'
+      else next=(next+arg).replace(/^0+(?=\d)/,'')
+      if(!/^\d{0,7}(\.\d{0,2})?$/.test(next))return
+      v.manual=next
+      const input=$('[data-key=manual]')
+      input.value=next;input.style.fontSize=next.length>8?'2.15rem':''
+      input.removeAttribute('aria-invalid')
+      return
+    }
+    case 'toggle':
+      v[arg]=el.getAttribute('aria-checked')!=='true'
+      el.setAttribute('aria-checked',String(v[arg]));return
+    case 'line':case 'choose':{
+      const key=code==='line'?'skip':'selected',n=Number(arg)
+      return change(key,v[key].includes(n)?v[key].filter(x=>x!==n):[...v[key],n])
+    }
+    case 'set':return change(arg,Number(value))
+    case 'pick':
+      if(arg==='kind')v.name=value==='家庭账本'?'我们的小家':'我的账本'
+      if(arg==='scope'&&current==='export-denied'&&value==='个人资料')return actionFor('profile')
+      return change(arg,to.slice(code.length+arg.length+2))
+    case 'authorize':return change('authorized',arg,'已更新订阅偏好 · 演示')
+    case 'book':v.book=to.slice(5);return done('today','已切换至'+v.book)
+    case 'restore':
+      if(isNaN(+arg)){v.recovered.push(arg);records.push(arg==='a'?['社区便利店','购物',1980,'18:10',13,'微信钱包']:['共享单车','交通',300,'11:58',10,'微信钱包'])}
+      else v.removed=v.removed.filter(i=>i!==Number(arg))
+      refresh();return toast('流水已恢复')
+    case 'entry':v.entry=Number(arg);return go('detail')
+    case 'acct':v.acct=Number(arg);return go('account')
+    case 'budget':case 'goal':v.planIndex=Number(arg);return go('edit-'+code)
+    case 'rule':v.ruleIndex=Number(arg);return go(current==='rules-time'?'edit-recurring':'edit-rule')
+    case 'member':v.memberName=el.querySelector('strong')?.textContent||'阿岚';v.access=v['role'+v.memberName]||(v.memberName==='小满'?'查看者':'编辑者');return go('member')
+  }
+  if(code.startsWith('!'))return actionFor(code.slice(1))
+  if(code.startsWith('@'))return modal(code.slice(1))
+  if(current==='guest'&&to!=='login')return go('login')
+  if(all[to])go(to)
+}
+app.addEventListener('click',e=>{
+  const el=e.target.closest('[data-to]')
+  if(el&&!el.disabled)interact(el.dataset.to,el)
+})
+app.addEventListener('input',e=>{
+  const key=e.target.dataset.key
+  if(!key)return
+  const n=e.target.value
+  v[key]=n
+  e.target.removeAttribute('aria-invalid')
+  if(e.target.type==='date')e.target.parentElement.children[1].textContent=dateText(n)||e.target.placeholder
+  if(key==='action'||key==='pasteText')$('#textcount').textContent=n.length+(key==='action'?' / 60':' 字')
+  if(['income','saving','fixed'].includes(key)){
+    const sum=cents(v.income)-cents(v.fixed)-cents(v.saving)
+    $('#sum').textContent=Number.isFinite(sum)?yuan(sum):'—'
+  }
+  if(key==='repay'){
+    const rest=pendingAmount()-cents(n)
+    $('#left').textContent=rest>=0?yuan(rest):'请检查还款金额'
+  }
+})
+app.addEventListener('change',e=>{
+  const key=e.target.dataset.key
+  if(key)v[key]=e.target.value
+  if(key==='frequency')refresh()
+})
+app.addEventListener('scroll',e=>{
+  if(!e.target.matches?.('.screen'))return
+  const bar=e.target.parentElement.querySelector('.chrome.scenic')
+  if(bar)bar.classList.toggle('clear',e.target.scrollTop<24)
+},true)
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(sheetClose)sheetClose(false)
+    else if(preview)interact('@gallery')
+    return
+  }
+  if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
+  if(['Enter',' '].includes(e.key)&&e.target.closest('.tile')){
+    e.preventDefault();e.target.closest('.tile').click()
+  }
+  if(preview&&!sheetClose&&['ArrowRight','ArrowLeft'].includes(e.key))interact(e.key==='ArrowRight'?'@step:1':'@step:-1')
+  if(preview&&current==='manual'&&!sheetClose&&/^(\d|\.|Backspace)$/.test(e.key))interact('digit:'+(e.key==='Backspace'?'back':e.key))
+})
+
+</script>
+</body>
+</html>

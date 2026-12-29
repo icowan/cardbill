@@ -1,15 +1,53 @@
-<navigation-bar title="家庭协作" color="#171c18" background="#f4f6f1"></navigation-bar>
-<view class="page page--compact">
-  <view class="eyebrow">我们的小家</view><view class="title">一起记，也要边界清楚</view><view class="subtitle">所有者管理成员与账本归属，编辑者负责记账，查看者只读。</view>
-  <view wx:if="{{invitePreview}}" class="invite-preview surface"><view class="eyebrow">收到邀请</view><view class="invite-preview__title">加入 {{invitePreview.bookName}}</view><view class="invite-preview__meta">加入后拥有{{invitePreview.role === 'editor' ? '编辑' : '查看'}}权限 · {{invitePreview.expiresAt}} 到期</view><button class="primary" loading="{{accepting}}" disabled="{{accepting}}" bindtap="acceptInvite">接受邀请</button></view>
-  <state-panel wx:if="{{loading}}" state="loading" title="正在读取成员" message="权限状态正在同步。"></state-panel>
-  <state-panel wx:elif="{{error}}" state="error" title="家庭账本不可用" message="{{error}}"></state-panel>
-  <block wx:else>
-    <view class="section"><view class="section__head"><view><view class="section__title">成员</view><view class="family-count">{{members.length}} 人</view></view><view class="invite-action" bindtap="invite" hover-class="family-action--pressed" aria-role="button"><image src="/assets/icons/user-round-plus-green.png" mode="aspectFit"></image><text>邀请</text></view></view>
-      <view class="member-list surface"><view wx:for="{{members}}" wx:key="id" class="member"><view class="avatar">{{item.initial}}</view><view class="member__main"><view class="member__name">{{item.name}}</view><view class="member__badges"><text class="member__role">{{item.roleLabel}}</text><text class="member__status member__status--{{item.status}}">{{item.statusLabel}}</text></view></view><view wx:if="{{item.role === 'owner'}}" class="owner-mark"><image src="/assets/icons/crown-green.png" mode="aspectFit"></image></view><view wx:else class="member-actions-trigger" data-id="{{item.id}}" bindtap="openMemberActions" hover-class="family-action--pressed" aria-role="button" aria-label="管理 {{item.name}}"><image src="/assets/icons/ellipsis.png" mode="aspectFit"></image></view></view></view>
+<navigation-bar title="{{view === 'books' ? '切换账本' : view === 'accept' ? '接受邀请' : '家庭成员'}}" />
+<view class="page page--dock">
+  <state-panel wx:if="{{loading}}" state="loading" title="正在读取账本" />
+  <state-panel wx:elif="{{expired}}" state="empty" title="邀请已失效" message="这份邀请可能已经使用或过期，请联系账本所有者重新邀请。" action-label="回到我的账本" bind:action="home"/>
+  <state-panel wx:elif="{{error}}" state="error" title="账本暂不可用" message="{{error}}" bind:action="load" action-label="重新读取" />
+  <block wx:elif="{{view === 'books'}}">
+    <view class="title">选择账本</view>
+    <view class="surface section">
+      <view wx:for="{{books}}" wx:key="id" class="row" data-id="{{item.id}}" bindtap="switchBook" aria-role="button">
+        <mz-icon name="{{item.kind === 'family' ? 'users' : 'user-round'}}" tone="{{item.kind === 'family' ? 'violet' : 'orange'}}" badge="{{true}}"/>
+        <view class="row__main">{{item.name}}<view class="row__meta">{{item.kind === 'family' ? '家庭账本' : '个人账本'}} · {{item.role === 'owner' ? '所有者' : item.role === 'editor' ? '编辑者' : '查看者'}}</view></view>
+        <mz-icon wx:if="{{item.id === book.id}}" name="check" tone="orange"/>
+      </view>
     </view>
-    <view wx:if="{{invitation}}" class="invite surface"><view class="invite__top"><view><view class="eyebrow">邀请令牌</view><view class="invite__code">{{invitation.token || invitation.code}}</view></view><view class="invite__badge">7 天有效</view></view><view class="invite__status">{{status}} · 到期后不会自动延长</view><button class="secondary invite__copy" bindtap="copyInvite">复制邀请令牌</button></view>
-    <view class="section"><view class="section__title">权限说明</view><view class="permission-list surface"><view class="permission-row"><view class="permission-row__icon"><image src="/assets/icons/crown-green.png" mode="aspectFit"></image></view><view><view class="permission-row__title">所有者</view><view class="permission-row__meta">管理成员、账本归属与数据导出</view></view></view><view class="permission-row"><view class="permission-row__icon"><image src="/assets/icons/pen-line-green.png" mode="aspectFit"></image></view><view><view class="permission-row__title">编辑者</view><view class="permission-row__meta">新增、确认和修改家庭流水</view></view></view><view class="permission-row"><view class="permission-row__icon"><image src="/assets/icons/eye-green.png" mode="aspectFit"></image></view><view><view class="permission-row__title">查看者</view><view class="permission-row__meta">只读周刊、报表与家庭家底</view></view></view></view></view>
-    <view class="family-danger"><view class="family-danger__head"><view class="family-danger__mark"><image src="/assets/icons/triangle-alert-red.png" mode="aspectFit"></image></view><view><view class="family-danger__title">退出家庭账本</view><view class="family-danger__meta">所有者需要先转移所有权；退出后个人账本不受影响。</view></view></view><view class="family-danger__action" bindtap="leave" hover-class="family-danger__action--pressed" aria-role="button">{{canLeave ? '退出账本' : '查看退出条件'}}</view></view>
+    <view class="dock"><button class="primary" disabled="{{busy}}" bindtap="newBook">＋ 新建账本</button></view>
+  </block>
+  <block wx:elif="{{invitePreview}}">
+    <view class="feature"><mz-icon name="users" tone="violet" size="{{36}}" badge="{{true}}"/><view class="title">加入{{invitePreview.bookName}}</view><view class="subtitle">你将以{{invitePreview.role === 'editor' ? '编辑者' : '查看者'}}身份加入，个人账本仍然私密。</view></view>
+    <view class="surface row">有效期至<text class="row__value">{{invitePreview.expiresAt}}</text></view>
+    <view class="dock"><button class="primary" loading="{{busy}}" disabled="{{busy}}" bindtap="acceptInvite">{{joinedBookId ? '进入账本' : '接受邀请'}}</button></view>
+  </block>
+  <state-panel wx:elif="{{book.kind !== 'family'}}" state="empty" title="当前是个人账本" message="切换到家庭账本或新建一本，再邀请家人。" action-label="选择账本" bind:action="showBooks" />
+  <block wx:else>
+    <view class="title">{{book.name}}</view><view class="subtitle">这里只共享家庭账本，个人账本仍然私密。</view>
+    <view class="surface section">
+      <view wx:for="{{members}}" wx:key="id" class="row">
+        <view class="avatar {{item.role}}">{{item.initial}}</view>
+        <view class="row__main">{{item.name}}{{item.self ? '（我）' : ''}}<view class="row__meta">{{item.roleLabel}}{{item.status === 'active' ? '' : ' · ' + item.statusLabel}}</view></view>
+        <mz-icon wx:if="{{item.role === 'owner'}}" name="crown" tone="yellow"/>
+        <button wx:elif="{{canManage && item.status === 'active'}}" class="member-actions-trigger" data-id="{{item.id}}" bindtap="openMemberActions" aria-label="管理 {{item.name}}"><mz-icon name="ellipsis" /></button>
+      </view>
+    </view>
+    <view class="section section__title">权限说明</view>
+    <view class="permission-list surface">
+      <view class="permission-row row"><mz-icon name="crown" tone="yellow" badge="{{true}}"/><view class="row__main">所有者<view class="row__meta">管理成员、账本归属和完整数据导出</view></view></view>
+      <view class="permission-row row"><mz-icon name="pen-line" tone="blue" badge="{{true}}"/><view class="row__main">编辑者<view class="row__meta">新增、核对及修改家庭流水</view></view></view>
+      <view class="permission-row row"><mz-icon name="eye" tone="violet" badge="{{true}}"/><view class="row__main">查看者<view class="row__meta">查看周刊、报表和家庭家底</view></view></view>
+    </view>
+    <view class="family-danger surface section"><button class="family-danger__action" bindtap="leave" disabled="{{busy}}">{{canLeave ? '退出家庭账本' : '查看退出条件'}}</button></view>
+    <view wx:if="{{canManage}}" class="dock"><button class="primary" bindtap="invite" disabled="{{busy}}">邀请家人</button></view>
   </block>
 </view>
+<mz-sheet show="{{!!selected}}" title="管理成员" bind:close="closeMember">
+  <view class="row"><view class="avatar {{selected.role}}">{{selected.initial}}</view><view class="row__main">{{selected.name}}<view class="row__meta">{{selected.roleLabel}}</view></view></view>
+  <button class="secondary" bindtap="runMemberAction" disabled="{{busy}}" data-action="role">改为{{selected.role === 'editor' ? '查看者' : '编辑者'}}</button>
+  <button class="secondary" bindtap="runMemberAction" disabled="{{busy}}" data-action="transfer">转移所有权</button>
+  <button class="family-danger__action" bindtap="runMemberAction" disabled="{{busy}}" data-action="remove">移除成员</button>
+</mz-sheet>
+<mz-sheet show="{{!!invitation}}" title="邀请家人" bind:close="closeInvite">
+  <view class="feature"><view class="row__meta">邀请加入{{book.name}}</view><view class="token">{{invitation.token || invitation.code}}</view><view class="row__meta">有效期至 {{invitation.expiresAt}}</view></view>
+  <view class="note">仅分享给你信任的人。加入后，对方可按角色查看家庭账本内容。</view>
+  <button class="primary" bindtap="copyInvite">复制邀请码</button>
+</mz-sheet>

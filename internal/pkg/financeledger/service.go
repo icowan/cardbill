@@ -17,7 +17,7 @@ type Service interface {
 	PatchAccount(context.Context, uint, string, string, AccountPatchRequest) (*AccountResponse, error)
 	ListCategories(context.Context, uint, string) ([]CategoryResponse, error)
 	CreateCategory(context.Context, uint, string, CategoryRequest) (*CategoryResponse, error)
-	ListTransactions(context.Context, uint, string, string, string, string) (*TransactionList, error)
+	ListTransactions(context.Context, uint, string, string, TransactionQuery) (*TransactionList, error)
 	ListTrash(context.Context, uint, string) ([]TransactionResponse, error)
 	GetTransaction(context.Context, uint, string, string) (*TransactionResponse, error)
 	CreateTransaction(context.Context, uint, string, string, string, TransactionRequest) (*TransactionResponse, error)
@@ -50,7 +50,7 @@ func transaction(v *financecore.TransactionDTO) *TransactionResponse {
 	if v.DeletedAt != nil {
 		deletedAt = v.DeletedAt.UTC().Format(time.RFC3339Nano)
 	}
-	return &TransactionResponse{ID: v.ID, Merchant: v.Merchant, Note: v.Note, Kind: v.Kind, Status: v.Status, AmountFen: v.AmountFen, AccountName: v.AccountName, Category: v.Category, SourceAccountID: v.SourceAccountID, DestinationAccountID: v.DestinationAccountID, CategoryID: v.CategoryID, OccurredAt: v.OccurredAt.UTC().Format(time.RFC3339), CreatedAt: v.CreatedAt.UTC().Format(time.RFC3339), DeletedAt: deletedAt, Version: v.Version}
+	return &TransactionResponse{RepaymentLink: v.RepaymentLink, StatementID: v.StatementID, ID: v.ID, Merchant: v.Merchant, Note: v.Note, Kind: v.Kind, Status: v.Status, AmountFen: v.AmountFen, AccountName: v.AccountName, Category: v.Category, SourceAccountID: v.SourceAccountID, DestinationAccountID: v.DestinationAccountID, CategoryID: v.CategoryID, OccurredAt: v.OccurredAt.UTC().Format(time.RFC3339), CreatedAt: v.CreatedAt.UTC().Format(time.RFC3339), DeletedAt: deletedAt, Version: v.Version}
 }
 func request(v TransactionRequest) (financecore.TransactionInput, error) {
 	occurred, err := time.Parse(time.RFC3339, v.OccurredAt)
@@ -112,23 +112,24 @@ func (s *service) CreateCategory(ctx context.Context, id uint, book string, v Ca
 	}
 	return &CategoryResponse{ID: row.PublicID, Name: row.Name, Kind: row.Kind}, nil
 }
-func (s *service) ListTransactions(ctx context.Context, id uint, book, cursor, status, category string) (*TransactionList, error) {
-	filter := financecore.TransactionFilter{Status: status, Category: category, Limit: 50}
+func (s *service) ListTransactions(ctx context.Context, id uint, book, cursor string, query TransactionQuery) (*TransactionList, error) {
+	filter := financecore.TransactionFilter{Status: query.Status, Category: query.Category, CategoryID: query.CategoryID, Month: query.Month, Limit: 50}
+	type cursorToken struct {
+		Position string
+		Book     string
+		TransactionQuery
+	}
 	if cursor != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(cursor)
 		if err != nil {
 			return nil, encode.NewFinanceError(encode.FinanceValidation, "cursor 无效")
 		}
-		var token struct {
-			Position string `json:"position"`
-			Status   string `json:"status"`
-			Category string `json:"category"`
-		}
-		if err := json.Unmarshal(raw, &token); err != nil || token.Status != status || token.Category != category {
+		var token cursorToken
+		if err := json.Unmarshal(raw, &token); err != nil || token.Book != book || token.TransactionQuery != query {
 			return nil, encode.NewFinanceError(encode.FinanceValidation, "cursor 与当前筛选条件不匹配")
 		}
 		parts := strings.SplitN(token.Position, "|", 2)
-		if len(parts) != 2 {
+		if len(parts) != 2 || parts[1] == "" {
 			return nil, encode.NewFinanceError(encode.FinanceValidation, "cursor 无效")
 		}
 		occurred, err := time.Parse(time.RFC3339Nano, parts[0])
@@ -138,20 +139,20 @@ func (s *service) ListTransactions(ctx context.Context, id uint, book, cursor, s
 		filter.BeforeOccurredAt = &occurred
 		filter.BeforePublicID = parts[1]
 	}
-	rows, next, err := s.repository.ListTransactions(ctx, id, book, filter)
+	page, err := s.repository.ListTransactions(ctx, id, book, filter)
 	if err != nil {
 		return nil, err
 	}
-	out := &TransactionList{Items: make([]TransactionResponse, len(rows))}
+	rows, next := page.Items, page.Next
+	out := &TransactionList{Summary: TransactionSummary{IncomeFen: page.IncomeFen, SpentFen: page.SpentFen}, Items: make([]TransactionResponse, len(rows))}
 	for i := range rows {
 		out.Items[i] = *transaction(&rows[i])
 	}
 	if next != "" {
-		raw, _ := json.Marshal(struct {
-			Position string `json:"position"`
-			Status   string `json:"status"`
-			Category string `json:"category"`
-		}{Position: next, Status: status, Category: category})
+		raw, err := json.Marshal(cursorToken{Position: next, Book: book, TransactionQuery: query})
+		if err != nil {
+			return nil, err
+		}
 		out.NextCursor = base64.RawURLEncoding.EncodeToString(raw)
 	}
 	return out, nil

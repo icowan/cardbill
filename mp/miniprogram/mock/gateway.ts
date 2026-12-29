@@ -89,6 +89,12 @@ export class MockFinanceGateway implements FinanceGateway, MockDevControls {
     },
   }
 
+  private baseline = { monthlyIncomeFen: 0, monthlyFixedCostsFen: 0, monthlyGoalFen: 0 }
+  baselines = {
+    get: async () => this.success({ ...this.baseline }),
+    save: async (input: OnboardingInput['baseline']) => this.success(this.baseline = { ...input }),
+  }
+
   onboarding = {
     complete: async (input: OnboardingInput): Promise<GatewayResult<OnboardingResult>> => {
       if (!input.book.name.trim()) return this.failure('validation', '账本名称不能为空')
@@ -409,7 +415,10 @@ export class MockFinanceGateway implements FinanceGateway, MockDevControls {
       this.importJobs.set(jobId, { job, preview })
       return this.success({ job, imported: selected, skipped: item.job.stats.skipped, failed: item.job.stats.failed, transactionIds: [], rowErrors: item.preview.rowErrors })
     },
-    cancel: async (jobId: string): Promise<GatewayResult<ImportJob>> => { const item = this.importJobs.get(jobId); if (!item) return this.failure('not_found', '导入任务不存在'); const job = { ...item.job, status: 'cancelled' as const, updatedAt: new Date().toISOString() }; this.importJobs.set(jobId, { job, preview: { ...item.preview, job } }); return this.success(job) },
+    cancel: async (jobId: string): Promise<GatewayResult<null>> => {
+      if (!this.importJobs.delete(jobId)) return this.failure('not_found', '导入任务不存在')
+      return this.success(null)
+    },
   }
 
   budgets = { list: async (): Promise<GatewayResult<Budget[]>> => this.success(this.database.snapshot().budgets), save: async (input: BudgetInput) => { let saved!: Budget; this.database.update(next => { const index = input.id ? next.budgets.findIndex(item => item.id === input.id) : -1; const current = index >= 0 ? next.budgets[index] : undefined; saved = { id: input.id || `budget-local-${next.budgets.length + 1}`, categoryId: input.categoryId, category: input.category, limitFen: input.limitFen, spentFen: current?.spentFen || 0, period: input.period }; if (index >= 0) next.budgets[index] = saved; else next.budgets.push(saved) }); return this.success(saved) } }

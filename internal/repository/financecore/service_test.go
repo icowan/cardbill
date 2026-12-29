@@ -763,7 +763,7 @@ func TestRepaymentMovesBalanceWithoutCreatingExpense(t *testing.T) {
 	require.NoError(t, err)
 	statement, err := repo.SaveStatement(ctx, id, book, StatementInput{AccountID: credit.ID, Period: now.Format("2006-01"), DueAt: now.AddDate(0, 0, 10), OpeningAmountFen: 1000, TotalFen: 5000})
 	require.NoError(t, err)
-	updated, err := repo.RecordRepayment(ctx, id, book, statement.PublicID, 2000, now)
+	updated, err := repo.RecordRepayment(ctx, id, book, statement.PublicID, RepaymentInput{AmountFen: 2000, OccurredAt: now})
 	require.NoError(t, err)
 	require.Equal(t, int64(2000), updated.PaidFen)
 	require.Equal(t, "partial", updated.Status)
@@ -809,6 +809,8 @@ func TestRecognitionRepaymentUsesSelectedSourceAndIsIdempotent(t *testing.T) {
 	require.ErrorContains(t, repo.ValidateRecognitionTransactions(ctx, accountID, bookID, []RecognitionTransactionInput{validation}, true), "不同请求")
 	require.Equal(t, created.ID, replayed.ID)
 	require.Equal(t, "repayment", created.Kind)
+	require.Equal(t, "linked", created.RepaymentLink)
+	require.Equal(t, statement.PublicID, replayed.StatementID)
 	require.Equal(t, cash.ID, created.SourceAccountID)
 	require.Equal(t, credit.ID, created.DestinationAccountID)
 
@@ -951,4 +953,29 @@ func TestPostgresManualTransactionReliability(t *testing.T) {
 		return tx.Model(&transactionEntry).Update("status", "posted").Error
 	})
 	require.ErrorContains(t, err, "unbalanced finance journal entry")
+	credit, err := repo.CreateAccount(ctx, user.ID, book.PublicID, AccountInput{Name: "信用卡", Type: "credit"})
+	require.NoError(t, err)
+	checkLinkedRepayment(t, repo, user.ID, book.PublicID, *credit)
+}
+
+func TestShanghaiBudgetMonthBoundary(t *testing.T) {
+	repo := testRepository(t)
+	ctx := t.Context()
+	id, book, cash, _, cat := seedLedger(t, repo)
+	_, err := repo.SaveBudget(ctx, id, book, BudgetInput{CategoryID: cat.PublicID, Period: "2027-01", LimitFen: 5000})
+	require.NoError(t, err)
+	start := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
+	for i, at := range []time.Time{start.Add(-time.Second), start, start.Add(time.Hour), start.AddDate(0, 1, 0)} {
+		key := uuid.NewString()
+		kind := "expense"
+		if i == 2 {
+			kind = "refund"
+		}
+		_, err := repo.CreateTransaction(ctx, id, book, key, key, TransactionInput{Merchant: "采购", Kind: kind, AmountFen: int64(500 - 100*i), SourceAccountID: cash.ID, CategoryID: cat.PublicID, OccurredAt: at})
+		require.NoError(t, err)
+	}
+	budgets, err := repo.ListBudgets(ctx, id, book)
+	require.NoError(t, err)
+	require.Len(t, budgets, 1)
+	require.Equal(t, int64(100), budgets[0].SpentFen)
 }

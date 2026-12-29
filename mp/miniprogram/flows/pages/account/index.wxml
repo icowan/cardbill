@@ -1,26 +1,124 @@
-<navigation-bar title="{{title}}" color="#171c18" background="#f4f6f1"></navigation-bar>
-<view class="page page--compact">
-  <state-panel wx:if="{{loading}}" state="loading" title="正在读取家底" message="账户与账单数据正在汇总。"></state-panel>
-  <state-panel wx:elif="{{error}}" state="error" title="没有读到数据" message="{{error}}" action-label="重新读取" bind:action="retry"></state-panel>
-  <block wx:elif="{{view === 'statement' && statement}}"><view class="eyebrow">{{statement.period}} · {{dueText}} 到期</view><view class="title">还需还 {{remainingText}}</view><view class="statement-summary surface"><view><text>账单总额</text><strong>{{remainingText}}</strong></view><view><text>已经还了</text><strong>{{paidText}}</strong></view><view><text>当前状态</text><strong>{{statement.status}}</strong></view></view><view class="repay surface"><label>本次还款金额（元）<input type="digit" value="{{repayAmount}}" bindinput="inputRepayment" placeholder="0.00" /></label><button class="primary" loading="{{savingRepay}}" disabled="{{savingRepay}}" bindtap="repay">记录还款</button><view class="subtitle">还款记录会写入服务端账本，不会调用银行或支付服务。</view></view></block>
-  <block wx:elif="{{view === 'timeline'}}"><view class="eyebrow">本月与下月 · 真实账本事件</view><view class="title">钱的过去与下一步</view><view class="subtitle">已发生的流水和还款，与接下来要处理的账单、周期账和贷款到期日，按时间放在一起。</view><view class="timeline-summary"><view class="timeline-summary__item"><view class="timeline-summary__value">{{timelineActualCount}}</view><view class="timeline-summary__label">已发生</view></view><view class="timeline-summary__item timeline-summary__item--scheduled"><view class="timeline-summary__value">{{timelineScheduledCount}}</view><view class="timeline-summary__label">待发生</view></view></view><state-panel wx:if="{{!timelineItems.length}}" state="empty" title="这段时间还没有资金事件" message="有新的流水或还款计划后，会出现在这里。"></state-panel><view wx:else class="timeline-list"><view wx:for="{{timelineGroups}}" wx:key="date" wx:for-item="group" class="timeline-day"><view class="timeline-day__head"><view class="timeline-day__date">{{group.dateText}}</view><view class="timeline-day__weekday">{{group.weekdayText}}</view></view><view class="timeline-events"><view wx:for="{{group.items}}" wx:key="id" wx:for-item="item" class="timeline-event timeline-event--{{item.tone}}"><view class="timeline-event__marker"></view><view class="timeline-event__body"><view class="timeline-event__head"><view class="timeline-event__main"><view class="timeline-event__title">{{item.title}}</view><view class="timeline-event__meta"><text class="timeline-event__timing">{{item.timingText}}</text><text> · {{item.typeText}}</text><text wx:if="{{item.period}}"> · {{item.period}}</text><text wx:if="{{item.statusText}}"> · {{item.statusText}}</text></view></view><view class="timeline-event__amount">{{item.amountPrefix}}{{item.amountText}}</view></view></view></view></view></view></view></block>
-  <block wx:elif="{{view === 'loan-edit'}}">
-    <view class="eyebrow">贷款管理</view>
-    <view class="title">把欠款放在明处</view>
-    <view class="subtitle">贷款信息只用于家底和时间线汇总，不会触发银行或支付操作。</view>
-    <state-panel wx:if="{{!liabilities.length && !loanEditorOpen}}" state="empty" title="还没有贷款记录" message="添加第一笔贷款后，家底会显示剩余本金和下次还款日期。"></state-panel>
-    <view wx:elif="{{!loanEditorOpen}}" class="surface loan-list"><view wx:for="{{liabilities}}" wx:key="id" class="row" data-id="{{item.id}}" bindtap="editLiability"><view class="row__main"><view class="row__title">{{item.name}}</view><view class="row__meta">{{item.dueText}} · 每月还 {{item.paymentText}}</view></view><view class="row__value">{{item.balanceText}}</view></view></view>
-    <button wx:if="{{!loanEditorOpen}}" class="primary loan-add" bindtap="beginNewLiability">新增贷款</button>
-    <view wx:if="{{loanEditorOpen}}" class="form surface">
-      <label>贷款名称<input value="{{loanName}}" bindinput="inputLoanName" placeholder="例如：助学贷款" /></label>
-      <label>剩余本金（元）<input type="digit" value="{{loanBalance}}" bindinput="inputLoanBalance" placeholder="0.00" /></label>
-      <label>每月还款（元）<input type="digit" value="{{loanPayment}}" bindinput="inputLoanPayment" placeholder="0.00" /></label>
-      <label>下次到期日<input value="{{loanDueAt}}" bindinput="inputLoanDueAt" placeholder="YYYY-MM-DD" /></label>
-      <view class="loan-actions"><button class="secondary" disabled="{{savingLiability}}" bindtap="cancelLiabilityEdit">取消</button><button class="primary" loading="{{savingLiability}}" disabled="{{savingLiability}}" bindtap="saveLiability">{{editingLiabilityId ? '保存修改' : '添加贷款'}}</button></view>
-      <button wx:if="{{editingLiabilityId}}" class="danger loan-delete" loading="{{deletingLiabilityId === editingLiabilityId}}" disabled="{{savingLiability || deletingLiabilityId}}" data-id="{{editingLiabilityId}}" bindtap="deleteLiability">删除这笔贷款</button>
+<navigation-bar title="{{title}}"/>
+<view class="page page--dock">
+  <state-panel wx:if="{{loading}}" state="loading" title="正在读取"/>
+  <state-panel wx:elif="{{error}}" state="error" title="读取失败" message="{{error}}" action-label="重新读取" bind:action="retry"/>
+  <block wx:elif="{{view==='account' && account}}">
+    <view class="bank {{account.tone}}">
+      <view class="between"><view class="bank-name"><mz-icon name="{{account.icon}}" tone="white"/>{{account.name}}</view><button wx:if="{{writable}}" class="link" bindtap="beginAccountEdit">编辑 <mz-icon name="square-pen" tone="white" size="{{16}}"/></button></view>
+      <view class="caption">当前余额</view><view class="amount">{{hiddenAmount?'••••':account.balanceText}}</view>
+      <view>{{accountTypes[accountTypeIndex].label}} {{accountLastFour?' ····　····　····　'+accountLastFour:''}}</view>
+    </view>
+    <view class="section__title">账户信息</view>
+    <view class="surface">
+      <view class="field">机构<text>{{accountInstitution||'未填写'}}</text></view>
+      <view class="field">账户类型<text>{{accountTypes[accountTypeIndex].label}}</text></view>
+      <view class="field">识别别名<text>{{accountAliases||'未填写'}}</text></view>
+    </view>
+    <view class="section__title">统计设置</view>
+    <view class="surface"><view class="row"><view class="row__main"><view class="row__title">计入净资产</view><view class="row__meta">关闭后不参与家庭汇总</view></view><switch checked="{{account.includeInNetWorth}}" disabled="{{!writable||savingAccountRule}}" bindchange="toggleNetWorth"/></view></view>
+    <view class="note" wx:if="{{writable}}">余额校准和识别别名可在编辑中调整。</view>
+  </block>
+  <block wx:elif="{{view==='account-edit'}}">
+    <view class="section__title">基本信息</view>
+    <view class="surface">
+      <label class="field">账户名称<input value="{{accountName}}" bindinput="inputAccountName" placeholder="如工资卡"/></label>
+      <label class="field">机构<input value="{{accountInstitution}}" bindinput="inputAccountInstitution" placeholder="选填"/></label>
+      <view class="field">账户类型<picker disabled="{{!accountTypeEditable}}" range="{{accountTypes}}" range-key="label" value="{{accountTypeIndex}}" bindchange="changeAccountType">{{accountTypes[accountTypeIndex].label}} {{accountTypeEditable?'〉':''}}</picker></view>
+      <label class="field">当前余额（元）<input value="{{accountBalance}}" bindinput="inputAccountBalance" placeholder="0.00"/></label>
+    </view>
+    <view class="note">{{id?'已有流水的账户不能更改类型。校准当前余额，不会修改已有流水。':'填写这个账户现在的可用余额。'}}</view>
+    <view class="section__title">自动识别</view>
+    <view class="surface">
+      <label class="field">账户尾号<input type="number" maxlength="4" value="{{accountLastFour}}" bindinput="inputAccountLastFour" placeholder="选填，仅 4 位"/></label>
+      <label class="field">识别别名<input value="{{accountAliases}}" maxlength="330" bindinput="inputAccountAliases" placeholder="多个名称用逗号隔开"/></label>
+    </view>
+    <view class="note">最多 10 个别名，每个不超过 32 个字。请勿填写完整卡号。</view>
+    <view class="section surface"><view class="row"><view class="row__main">计入净资产</view><switch checked="{{accountIncludeInNetWorth}}" bindchange="changeAccountNetWorth"/></view></view>
+    <view class="dock"><button class="primary" loading="{{savingAccount}}" disabled="{{savingAccount}}" bindtap="saveAccount">保存账户</button></view>
+  </block>
+  <block wx:elif="{{view==='statement' && statement}}">
+    <view class="bank red">
+      <view class="between"><view class="bank-name"><mz-icon name="credit-card" tone="white"/>{{statement.cardName}}</view><text wx:if="{{cardLastFour}}">•••• {{cardLastFour}}</text></view>
+      <view class="caption">本期剩余应还</view><view class="amount">{{hiddenAmount?'••••':statement.remainingText}}</view>
+      <view>{{statement.dueText}} 到期</view>
+    </view>
+    <view class="between section__title">{{statement.period}} 账单<text class="state">{{statement.statusText}}</text></view>
+    <view class="surface">
+      <view class="field">账单总额<text>{{hiddenAmount?'••••':totalText}}</text></view>
+      <view class="field">已经还款<text>{{hiddenAmount?'••••':paidText}}</text></view>
+      <view class="track-wrap"><view class="track"><view style="width:{{progress}}%"/></view><view class="note">已还 {{progress}}%</view></view>
+    </view>
+    <view wx:if="{{canOpenTimeline}}" class="section surface"><view class="row" data-view="timeline" bindtap="openView"><mz-icon name="calendar-days" tone="blue" badge="{{true}}"/><view class="row__main">资金时间线</view>〉</view></view>
+    <view class="note">{{blocked||'只记录已经发生的还款，不会向银行发起扣款。'}}</view>
+    <view class="dock" wx:if="{{writable && statement.paidFen<statement.totalFen}}"><button wx:if="{{!sources.length}}" class="primary" bindtap="addSource">添加来源账户</button><button wx:else class="primary" disabled="{{!!blocked}}" data-view="repay" data-id="{{statement.id}}" bindtap="openView">记录还款</button></view>
+  </block>
+  <block wx:elif="{{view==='repay' && statement}}">
+    <view class="surface">
+      <view class="row"><mz-icon name="credit-card" tone="red" badge="{{true}}"/><view class="row__main"><view class="row__title">{{statement.cardName}}</view><view class="row__meta">{{cardLastFour?'尾号 '+cardLastFour+' · ':''}}{{statement.period}} 账单</view></view></view>
+      <view class="field">来源账户<picker range="{{sourceOptions}}" value="{{sourceIndex}}" disabled="{{savingRepay||!!blocked}}" bindchange="selectSource">{{sourceIndex>=0?sourceOptions[sourceIndex]:'请选择'}} 〉</picker></view>
+    </view>
+    <view class="between repay-label">已还金额（元）<button class="link" bindtap="repayAll" disabled="{{savingRepay}}">全部还清</button></view>
+    <label class="cash">¥<input type="digit" value="{{repayAmount}}" placeholder="0.00" disabled="{{savingRepay}}" bindinput="inputRepayment"/></label>
+    <view class="surface">
+      <view class="field">本期剩余应还<text>{{hiddenAmount?'••••':statement.remainingText}}</text></view>
+      <view class="field">记录后剩余<text>{{hiddenAmount?'••••':previewText}}</text></view>
+    </view>
+    <view class="hint"><mz-icon name="info" tone="blue" size="{{18}}"/>请先在银行完成还款。这里只更新账单记录，不会扣款。</view>
+    <view class="note warning">{{blocked||repayError}}</view>
+    <view class="dock"><button wx:if="{{!sources.length}}" class="primary" bindtap="addSource">添加来源账户</button><button wx:else class="primary" disabled="{{savingRepay||!!blocked||sourceIndex<0}}" loading="{{savingRepay}}" bindtap="repay">保存还款记录</button></view>
+  </block>
+  <block wx:elif="{{view==='timeline'}}">
+    <view class="title">{{periodLabel}}</view><view class="subtitle">已发生的流水和接下来的还款分开展示。</view>
+    <view class="section__title">即将到期</view>
+    <view class="note" wx:if="{{!timelineGroups.length}}">暂无到期计划</view>
+    <view class="timeline-day" wx:for="{{timelineGroups}}" wx:key="date" wx:for-item="group"><view class="date">{{group.dateText}}　{{group.weekdayText}}</view>
+      <view class="surface"><view wx:for="{{group.items}}" wx:key="id" class="row" data-type="{{item.type}}" data-id="{{item.sourceId}}" bindtap="openEvent">
+        <view class="row__main"><view class="row__title">{{item.title}}</view><view class="row__meta">{{item.typeText}} · {{item.statusText||item.timingText}}</view></view>
+        <view class="row__value">{{hiddenAmount?'••••':item.amountPrefix+item.amountText}}</view>
+      </view></view>
+    </view>
+    <view class="between section__title">已发生<button class="link" bindtap="openCalendar">收支日历 〉</button></view>
+    <view class="surface">
+      <view class="row" wx:if="{{!timelineItems.length}}">暂无记录</view>
+      <view wx:for="{{timelineItems}}" wx:key="id" class="row" data-type="{{item.type}}" data-id="{{item.sourceId}}" bindtap="openEvent">
+        <mz-icon name="receipt" tone="{{item.tone==='income'?'green':'orange'}}" badge="{{true}}"/>
+        <view class="row__main"><view class="row__title">{{item.title}}</view><view class="row__meta">{{item.typeText}} · {{item.localDate}}</view></view>
+        <view class="row__value {{item.tone}}">{{hiddenAmount?'••••':item.amountPrefix+item.amountText}}</view>
+      </view>
     </view>
   </block>
-  <block wx:elif="{{view === 'account-edit'}}"><view class="eyebrow">{{id ? '编辑账户' : '新增账户'}}</view><view class="title">{{id ? '让账户信息保持准确' : '把钱放进正确抽屉'}}</view><view class="form surface"><label>账户名称<input value="{{accountName}}" bindinput="inputAccountName" placeholder="例如：工资卡" /></label><label>机构<input value="{{accountInstitution}}" bindinput="inputAccountInstitution" placeholder="例如：招商银行" /></label><label>账户类型<picker disabled="{{!accountTypeEditable}}" range="{{accountTypes}}" range-key="label" value="{{accountTypeIndex}}" bindchange="changeAccountType"><view class="readonly {{accountTypeEditable ? '' : 'readonly--disabled'}}">{{accountTypes[accountTypeIndex].label}}</view></picker><view wx:if="{{!accountTypeEditable}}" class="field-help">已有流水、账单或周期规则，类型不能修改。</view></label><label>当前余额（元）<input type="digit" value="{{accountBalance}}" bindinput="inputAccountBalance" placeholder="0.00" /><view class="field-help">校准当前余额，不会修改已有流水，也不会新建调账流水。</view></label><label>账户尾号<input type="number" maxlength="4" value="{{accountLastFour}}" bindinput="inputAccountLastFour" placeholder="四位数字，可不填" /></label><label>识别别名<textarea value="{{accountAliases}}" bindinput="inputAccountAliases" maxlength="329" placeholder="用逗号分隔，例如：招行工资卡，日常卡"></textarea><view class="field-help">最多 10 个，每个 32 字；不要填写完整卡号。</view></label><view wx:if="{{id}}" class="row form-switch"><view><view class="row__title">计入净资产</view><view class="row__meta">关闭后不参与家底汇总</view></view><switch checked="{{accountIncludeInNetWorth}}" bindchange="changeAccountNetWorth" color="#176b4d"></switch></view></view><button class="primary save" loading="{{savingAccount}}" disabled="{{savingAccount}}" bindtap="saveAccount">保存账户</button></block>
-  <block wx:elif="{{account}}"><view class="account-head"><view><view class="eyebrow">{{account.institution}} · {{account.type}}</view><view class="title">{{account.name}}</view></view><button class="text-button" bindtap="beginAccountEdit">编辑</button></view><view class="account-balance surface"><view>当前余额</view><strong>{{balanceText}}</strong><view wx:if="{{account.lastFour}}" class="row__meta">尾号 {{account.lastFour}}</view></view><view class="section"><view class="section__title">账户规则</view><view class="surface"><view class="row"><view><view class="row__title">计入净资产</view><view class="row__meta">关闭后不参与家底汇总</view></view><switch checked="{{account.includeInNetWorth}}" disabled="{{savingAccountRule}}" bindchange="toggleNetWorth" color="#176b4d"></switch></view></view></view></block>
-  <block wx:elif="{{liability}}"><view class="eyebrow">贷款详情</view><view class="title">{{liability.name}}</view><view class="account-balance surface"><view>剩余本金</view><strong>{{balanceText}}</strong></view><view class="surface loan-info"><view class="row"><view>每月还款</view><view class="row__value">¥{{liability.monthlyPaymentFen / 100}}</view></view><view class="row"><view>下次到期</view><view class="row__value">{{liability.nextDueAt}}</view></view></view></block>
+  <block wx:elif="{{view==='liabilities'}}">
+    <view class="section__title">信用卡</view>
+    <view class="surface"><view wx:if="{{!statements.length}}" class="row">还没有信用卡账单</view>
+      <view class="row" wx:for="{{statements}}" wx:key="id" data-id="{{item.id}}" data-view="statement" bindtap="openView"><mz-icon name="credit-card" tone="red" badge="{{true}}"/><view class="row__main"><view class="row__title">{{item.cardName}}</view><view class="row__meta">{{item.period}} · {{item.dueText}} 到期</view></view><text>{{hiddenAmount?'••••':item.remainingText}} 〉</text></view>
+    </view>
+    <view class="section__title">贷款</view>
+    <view class="surface"><view wx:if="{{!liabilities.length}}" class="row">还没有贷款记录</view>
+      <view class="row" wx:for="{{liabilities}}" wx:key="id" data-id="{{item.id}}" data-view="loan" bindtap="openView"><mz-icon name="graduation-cap" tone="violet" badge="{{true}}"/><view class="row__main"><view class="row__title">{{item.name}}</view><view class="row__meta">{{item.dueText}} 到期</view></view><text>{{hiddenAmount?'••••':item.balanceText}} 〉</text></view>
+    </view>
+    <view class="note">这里只记录欠款和还款计划，不会发起银行交易。</view>
+    <view wx:if="{{writable}}" class="dock"><button class="primary" data-view="loan-edit" bindtap="openView">＋ 新增贷款</button></view>
+  </block>
+  <block wx:elif="{{view==='loan' && liability}}">
+    <view class="feature"><mz-icon name="graduation-cap" tone="violet" size="{{32}}" badge="{{true}}"/><view>{{liability.name}}</view><text>每月 {{liability.dueDay}} 日还款</text></view>
+    <view class="surface metric">剩余本金<view class="amount">{{hiddenAmount?'••••':liability.balanceText}}</view></view>
+    <view class="surface section">
+      <view class="field">每月还款<text>{{hiddenAmount?'••••':liability.paymentText}}</text></view>
+      <view class="field">下次到期<text>{{liability.date}}</text></view>
+      <view class="row" wx:if="{{canOpenTimeline}}" data-view="timeline" bindtap="openView"><mz-icon name="calendar-days" tone="blue" badge="{{true}}"/><view class="row__main">资金时间线</view>〉</view>
+    </view>
+    <view wx:if="{{writable}}" class="dock"><button class="primary" data-id="{{id}}" data-view="loan-edit" bindtap="openView">编辑贷款</button></view>
+  </block>
+  <block wx:elif="{{view === 'loan-edit'}}">
+    <view class="section__title">贷款信息</view>
+    <view class="surface">
+      <label class="field">贷款名称<input value="{{loanName}}" placeholder="如助学贷款" bindinput="inputLoanName"/></label>
+      <label class="field">剩余本金（元）<input type="digit" value="{{loanBalance}}" placeholder="0.00" bindinput="inputLoanBalance"/></label>
+      <label class="field">每月还款（元）<input type="digit" value="{{loanPayment}}" placeholder="0.00" bindinput="inputLoanPayment"/></label>
+      <view class="field">下次到期<picker mode="date" value="{{loanDueAt}}" bindchange="inputLoanDueAt">{{loanDueAt}} 〉</picker></view>
+    </view>
+    <view class="note">保存后会更新家底和资金时间线。</view>
+    <button wx:if="{{id}}" class="secondary warning" disabled="{{savingLiability||!!deletingLiabilityId}}" bindtap="deleteLiability"><mz-icon name="trash-2" tone="red"/> 删除这笔贷款</button>
+    <view class="dock"><button class="primary" loading="{{savingLiability}}" disabled="{{savingLiability||!!deletingLiabilityId}}" bindtap="saveLiability">保存贷款</button></view>
+  </block>
 </view>

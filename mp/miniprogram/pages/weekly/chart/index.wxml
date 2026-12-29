@@ -1,0 +1,11 @@
+<view class="distribution {{compact?'compact':''}}">
+  <view class="ring" wx:if="{{gradient}}" style="background-image:{{gradient}}" id="ring" bindtap="selectSlice">
+    <view class="center"><view>{{segments[selected].name}}{{segments[selected].share?'占比':'净额'}}</view><text>{{segments[selected].share?segments[selected].percent:hiddenAmount?'••••':segments[selected].amountText}}</text></view>
+  </view>
+  <view class="legend">
+    <button wx:for="{{segments}}" wx:key="index" data-index="{{index}}" bindtap="choose" aria-checked="{{index===selected}}" aria-label="{{item.name}} {{hiddenAmount?'已隐藏':item.amountText}} {{item.percent}}">
+      <view class="dot" style="background:{{item.color}}"/><view class="label {{index===selected?'chosen':''}}">{{item.name}}</view><text wx:if="{{!compact}}">{{item.percent}}</text><view class="value">{{hiddenAmount?'••••':item.amountText}}</view>
+    </button>
+  </view>
+</view>
+<view class="note" wx:if="{{hasRefund}}">负数表示退款多于支出。占比仅按正支出计算。</view>

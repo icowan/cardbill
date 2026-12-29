@@ -1,0 +1,9 @@
+.overlay, .dim { position: fixed; inset: 0; z-index: 100; }
+.dim { background: rgba(12,14,24,.36); }
+.sheet { position: absolute; bottom: 0; left: 0; right: 0; box-sizing: border-box; z-index: 101; border-radius: 28px 28px 0 0; background: var(--paper); padding: 0 var(--pad) calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -12px 45px rgba(15,15,23,.12); }
+.head { position: relative; padding: 10px 0 16px; }
+.handle { margin: 0 auto 16px; width: 39px; height: 5px; border-radius: 4px; background: var(--dim); opacity: .5; }
+.heading { margin: 0 42px; text-align: center; font-size: 20px; font-weight: 625; }
+.dismiss { position: absolute; right: -6px; bottom: 8px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+.body { max-height: 70vh; }
+@media (prefers-reduced-motion: reduce) { .sheet { transform: none !important; } }

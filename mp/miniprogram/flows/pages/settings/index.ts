@@ -5,6 +5,10 @@ const app = getApp<IAppOption>()
 
 Page({
   data: {
+    bookName: '',
+    readOnly: false,
+    updating: false,
+    capabilityError: '',
     notificationLoading: true,
     notificationError: '',
     notificationPreferences: null as NotificationPreferences | null,
@@ -15,6 +19,7 @@ Page({
     authorizing: false,
   },
   onLoad() { this.setData({ canOpenDev: getEnvironment() !== 'release' }); void this.load() },
+  onShow() { this.setData({ bookName: app.globalData.store?.currentBook?.name || '', readOnly: app.globalData.store?.currentBook?.role === 'viewer' }) },
   setNotificationPreferences(preferences: NotificationPreferences) {
     const templates = Object.values(preferences.templates)
     this.setData({ notificationPreferences: preferences, oneTimeTemplates: templates.filter(template => template.mode === 'one_time'), longTermTemplates: templates.filter(template => template.mode === 'long_term') })
@@ -25,8 +30,9 @@ Page({
       this.setData({ notificationLoading: false, notificationError: app.globalData.bootstrapError || '服务未就绪' })
       return
     }
+    this.setData({ notificationLoading: true, capabilityError: '' })
     const [notification, capabilitiesResult] = await Promise.all([gateway.notificationPreferences.get(), gateway.capabilities.get()])
-    this.setData({ capabilities: capabilitiesResult.ok ? capabilitiesResult.data : null })
+    this.setData({ capabilities: capabilitiesResult.ok ? capabilitiesResult.data : null, capabilityError: capabilitiesResult.ok ? '' : capabilitiesResult.message })
     this.setData({ notificationLoading: false, notificationError: notification.ok ? '' : notification.message })
     if (notification.ok) this.setNotificationPreferences(notification.data)
   },
@@ -43,11 +49,13 @@ Page({
   },
   async toggle(event: WechatMiniprogram.SwitchChange) {
     const gateway = app.globalData.gateway
-    if (!gateway || !this.data.notificationPreferences) return
+    if (!gateway || !this.data.notificationPreferences || this.data.updating || this.data.authorizing) return
     const key = event.currentTarget.dataset.key as 'weeklyReportReminder' | 'cardDueReminder'
+    this.setData({ updating: true })
     const result = await gateway.notificationPreferences.update({ [key]: event.detail.value })
-    if (result.ok) this.setData({ notificationPreferences: result.data })
-    else wx.showToast({ title: result.message, icon: 'none' })
+    this.setData({ updating: false })
+    this.setNotificationPreferences(result.ok ? result.data : this.data.notificationPreferences)
+    if (!result.ok) wx.showToast({ title: result.message, icon: 'none' })
   },
   async authorizeNotifications(event: WechatMiniprogram.BaseEvent) {
     const gateway = app.globalData.gateway

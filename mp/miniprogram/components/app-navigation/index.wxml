@@ -1,15 +1,15 @@
-<view class="weui-navigation-bar {{extClass}}">
-  <view class="weui-navigation-bar__inner" style="color: {{color}}; background: {{background}}; {{displayStyle}}; {{barStyle}};">
-    <view class="weui-navigation-bar__side" style="{{sideStyle}}">
-      <view wx:if="{{back}}" bindtap="back" class="weui-navigation-bar__back" hover-class="weui-active" aria-role="button" aria-label="返回"><view class="weui-navigation-bar__back-icon"></view></view>
-      <slot wx:elif="{{!homeButton}}" name="left"></slot>
-    </view>
-    <view class="weui-navigation-bar__center">
-      <view wx:if="{{loading}}" class="weui-navigation-bar__loading" aria-role="alert"><view class="weui-loading" aria-role="img" aria-label="加载中"></view></view>
-      <text wx:if="{{title}}" class="weui-navigation-bar__title">{{title}}</text>
-      <slot wx:else name="center"></slot>
-    </view>
-    <view class="weui-navigation-bar__side" style="{{sideStyle}}"></view>
-    <view wx:if="{{rightIcon}}" class="weui-navigation-bar__right-action" style="{{actionStyle}}" bindtap="rightAction" hover-class="weui-active" aria-role="button" aria-label="更多操作"><image class="weui-navigation-bar__right-icon" src="{{rightIcon}}" mode="aspectFit"></image></view>
+<view wx:if="{{!scenic && !transparent}}" style="height:{{height}}px"></view>
+<view class="weui-navigation-bar {{extClass}} {{(scenic || transparent) && !scrolled ? 'clear' : ''}} {{scenic === 'dusk' && !scrolled ? 'night' : ''}}" style="padding-top:{{top}}px;height:{{height}}px;">
+  <view wx:if="{{back}}" bindtap="back" hover-class="touch" class="weui-navigation-bar__back" aria-role="button" aria-label="返回"><view class="arrow"/></view>
+  <view wx:elif="{{bookName}}" class="book" style="max-width:calc(100% - {{right+62}}px)" bindtap="selectBook" hover-class="touch" aria-role="button" aria-label="切换账本，当前{{bookName}}">
+    <image class="mark" src="/assets/art/mark.png"/><text>{{bookName}}</text><mz-icon name="chevron-down" tone="{{scenic==='dusk'&&!scrolled ? 'white':'ink'}}" size="{{16}}"/>
+  </view>
+  <slot wx:else name="left"/>
+  <view class="weui-navigation-bar__center" style="margin:0 {{right}}px">
+    <text wx:if="{{title}}">{{title}}</text><slot wx:else name="center"/>
+  </view>
+  <view wx:if="{{actionIcon || rightIcon}}" class="weui-navigation-bar__right-action" style="right:{{right}}px" bindtap="rightAction" hover-class="touch" aria-role="button" aria-label="{{actionLabel || '家庭成员'}}">
+    <mz-icon wx:if="{{actionIcon}}" name="{{actionIcon}}" tone="{{scenic==='dusk'&&!scrolled?'white':'ink'}}" size="{{21}}"/>
+    <image wx:else style="width:22px;height:22px" src="{{rightIcon}}"/>
   </view>
 </view>

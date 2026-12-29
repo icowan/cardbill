@@ -78,10 +78,10 @@ func (s *service) SafeToSpend(c context.Context, id uint, b string) (*SafeToSpen
 		explanation = "补充每月收入后才能计算可安排金额"
 	}
 	amount := baseline.MonthlyIncomeFen - baseline.MonthlyFixedCostsFen - baseline.MonthlyGoalFen - report.SpentFen - openingDue
-	return &SafeToSpend{AmountFen: amount, Status: status, IncomeFen: baseline.MonthlyIncomeFen, FixedCostsFen: baseline.MonthlyFixedCostsFen, CardRepaymentsFen: openingDue, GoalContributionFen: baseline.MonthlyGoalFen, DaysRemaining: remaining, Explanation: explanation}, nil
+	return &SafeToSpend{MonthlySpentFen: report.SpentFen, AmountFen: amount, Status: status, IncomeFen: baseline.MonthlyIncomeFen, FixedCostsFen: baseline.MonthlyFixedCostsFen, CardRepaymentsFen: openingDue, GoalContributionFen: baseline.MonthlyGoalFen, DaysRemaining: remaining, Explanation: explanation}, nil
 }
 func trans(v financecore.TransactionDTO) Transaction {
-	return Transaction{ID: v.ID, Kind: v.Kind, Merchant: v.Merchant, Category: v.Category, AmountFen: v.AmountFen, AccountName: v.AccountName, OccurredAt: v.OccurredAt.UTC().Format(time.RFC3339), Status: v.Status, Note: v.Note}
+	return Transaction{RepaymentLink: v.RepaymentLink, StatementID: v.StatementID, ID: v.ID, Kind: v.Kind, Merchant: v.Merchant, Category: v.Category, AmountFen: v.AmountFen, AccountName: v.AccountName, OccurredAt: v.OccurredAt.UTC().Format(time.RFC3339), Status: v.Status, Note: v.Note}
 }
 
 func taskForGoal(primaryGoal string) (Task, bool) {
@@ -144,7 +144,7 @@ func (s *service) Home(c context.Context, id uint, b string) (*HomeSnapshot, err
 		return nil, e
 	}
 	if safe.Status == "insufficient_data" && !dismissed {
-		tasks = append(tasks, Task{ID: "complete-baseline", Title: "补充收支基线", Detail: "填写月收入和固定支出", Tone: "normal", Route: "/flows/pages/baseline/index"})
+		tasks = append(tasks, Task{ID: "complete-baseline", Title: "补充收支基线", Detail: "填写月收入和固定支出", Tone: "normal", Route: "/flows/pages/onboarding/index?mode=baseline"})
 	}
 	profile, e := s.repository.GetUserProfile(c, id)
 	if e != nil {
@@ -210,7 +210,12 @@ func (s *service) Weekly(c context.Context, id uint, b string) (*WeeklyReport, e
 			action = defaultWeeklyAction("")
 		}
 	}
-	return &WeeklyReport{WeekLabel: start.Format("01月02日") + " - " + end.AddDate(0, 0, -1).Format("01月02日"), Status: status, SpentFen: current.SpentFen, ChangePercent: change, TopCategory: top, Insight: insight, Action: action, CategorySummary: summary}, nil
+	daily := make([]DailyAmount, 7)
+	for i := range daily {
+		date := start.AddDate(0, 0, i).Format(time.DateOnly)
+		daily[i] = DailyAmount{Date: date, AmountFen: current.Daily[date]}
+	}
+	return &WeeklyReport{IncomeFen: current.IncomeFen, PreviousSpentFen: previous.SpentFen, Daily: daily, WeekLabel: start.Format("01月02日") + " - " + end.AddDate(0, 0, -1).Format("01月02日"), Status: status, SpentFen: current.SpentFen, ChangePercent: change, TopCategory: top, Insight: insight, Action: action, CategorySummary: summary}, nil
 }
 func (s *service) UpdateAction(c context.Context, id uint, b, action string) (*WeeklyReport, error) {
 	start, _ := weekBounds(s.now())
@@ -224,34 +229,29 @@ func (s *service) DismissTask(c context.Context, id uint, b, task string) error 
 }
 func (s *service) Monthly(c context.Context, id uint, b string) (*AnalyticsSnapshot, error) {
 	now := s.now().In(location())
-	points := make([]AnalyticsPoint, 6)
-	var total int64
-	for i := 5; i >= 0; i-- {
-		start := time.Date(now.Year(), now.Month()-time.Month(i), 1, 0, 0, 0, 0, now.Location())
-		end := start.AddDate(0, 1, 0)
-		v, e := s.repository.Report(c, id, b, start, end)
-		if e != nil {
-			return nil, e
-		}
-		points[5-i] = AnalyticsPoint{Label: start.Format("1月"), AmountFen: v.SpentFen}
-		total += v.SpentFen
-	}
-	return &AnalyticsSnapshot{Title: "月度现金流", Summary: fmt.Sprintf("近 6 个月共支出 ¥%.2f", float64(total)/100), Points: points}, nil
+	start := time.Date(now.Year(), now.Month()-5, 1, 0, 0, 0, 0, now.Location())
+	return s.periods(c, id, b, start, 6, "月度现金流", "近 6 个月共支出")
 }
 func (s *service) Yearly(c context.Context, id uint, b string) (*AnalyticsSnapshot, error) {
 	now := s.now().In(location())
-	points := make([]AnalyticsPoint, 12)
-	var total int64
-	for i := 0; i < 12; i++ {
-		start := time.Date(now.Year(), time.Month(i+1), 1, 0, 0, 0, 0, now.Location())
-		v, e := s.repository.Report(c, id, b, start, start.AddDate(0, 1, 0))
-		if e != nil {
-			return nil, e
+	start := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location())
+	return s.periods(c, id, b, start, 12, fmt.Sprintf("%d 年支出", now.Year()), "全年累计")
+}
+func (s *service) periods(c context.Context, id uint, b string, start time.Time, count int, title, label string) (*AnalyticsSnapshot, error) {
+	result := &AnalyticsSnapshot{Title: title, Points: make([]AnalyticsPoint, count), Periods: make([]Period, count)}
+	for i := range result.Periods {
+		end := start.AddDate(0, 1, 0)
+		v, err := s.repository.Report(c, id, b, start, end)
+		if err != nil {
+			return nil, err
 		}
-		points[i] = AnalyticsPoint{Label: start.Format("1月"), AmountFen: v.SpentFen}
-		total += v.SpentFen
+		result.Points[i] = AnalyticsPoint{Label: start.Format("1月"), AmountFen: v.SpentFen}
+		result.Periods[i] = Period{Period: start.Format("2006-01"), IncomeFen: v.IncomeFen, SpentFen: v.SpentFen, BalanceFen: v.IncomeFen - v.SpentFen, TransactionCount: v.TransactionCount}
+		result.TotalFen += v.SpentFen
+		start = end
 	}
-	return &AnalyticsSnapshot{Title: fmt.Sprintf("%d 年支出", now.Year()), Summary: fmt.Sprintf("全年累计 ¥%.2f", float64(total)/100), Points: points}, nil
+	result.Summary = fmt.Sprintf("%s ¥%.2f", label, float64(result.TotalFen)/100)
+	return result, nil
 }
 func (s *service) Categories(c context.Context, id uint, b string) (*AnalyticsSnapshot, error) {
 	start, end := monthBounds(s.now())
@@ -263,5 +263,5 @@ func (s *service) Categories(c context.Context, id uint, b string) (*AnalyticsSn
 	for i, p := range v.Categories {
 		points[i] = AnalyticsPoint{Label: p.Name, AmountFen: p.AmountFen}
 	}
-	return &AnalyticsSnapshot{Title: "分类报表", Summary: "本月支出按分类汇总", Points: points}, nil
+	return &AnalyticsSnapshot{Title: "分类报表", TotalFen: v.SpentFen, Summary: "本月支出按分类汇总", Points: points}, nil
 }

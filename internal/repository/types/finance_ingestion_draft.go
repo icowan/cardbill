@@ -48,7 +48,7 @@ type FinanceIngestionDraft struct {
 	// DuplicateOf points to a possible existing transaction or candidate public ID.
 	DuplicateOf *string `gorm:"column:duplicate_of;size:36;COMMENT:'疑似重复交易或草稿公开ID'"`
 	// Selected controls whether the candidate is included in confirmation.
-	Selected bool `gorm:"column:selected;not null;default:true;COMMENT:'是否选中确认导入'"`
+	Selected bool `gorm:"column:selected;not null;COMMENT:'是否选中确认导入'"`
 	// Version is the optimistic concurrency version.
 	Version   int64     `gorm:"column:version;not null;default:1;COMMENT:'草稿乐观锁版本'"`
 	CreatedAt time.Time `gorm:"column:created_at;not null;COMMENT:'草稿创建时间'"`

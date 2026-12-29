@@ -117,3 +117,15 @@ func (t *tracingRepository) ValidateRecognitionTransactions(ctx context.Context,
 	defer func() { finishRepositorySpan(span, err) }()
 	return t.Repository.ValidateRecognitionTransactions(ctx, accountID, bookPublicID, inputs, requireExisting)
 }
+
+func (t *tracingRepository) ListTransactions(ctx context.Context, accountID uint, bookPublicID string, filter TransactionFilter) (res *TransactionPage, err error) {
+	ctx, span := t.tracer.Start(ctx, "financecore.ListTransactions", trace.WithAttributes(attribute.Int64("account.id", int64(accountID)), attribute.String("book.id", bookPublicID)))
+	defer func() { finishRepositorySpan(span, err) }()
+	return t.Repository.ListTransactions(ctx, accountID, bookPublicID, filter)
+}
+
+func (t *tracingRepository) RecordRepayment(ctx context.Context, accountID uint, bookPublicID, statementPublicID string, input RepaymentInput) (res *RepaymentResult, err error) {
+	ctx, span := t.tracer.Start(ctx, "financecore.RecordRepayment", trace.WithAttributes(attribute.Int64("account.id", int64(accountID)), attribute.String("book.id", bookPublicID)))
+	defer func() { finishRepositorySpan(span, err) }()
+	return t.Repository.RecordRepayment(ctx, accountID, bookPublicID, statementPublicID, input)
+}

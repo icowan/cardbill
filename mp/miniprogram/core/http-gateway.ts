@@ -1,5 +1,5 @@
 import type { FinanceGateway, GatewayErrorCode, GatewayResult } from './gateway'
-import type { Account, AccountPatch, AnalyticsSnapshot, Book, Budget, BudgetInput, CalendarView, Capabilities, Category, CategoryRule, CategoryRuleInput, CreditCardStatement, DataExportCreateResult, DataExportDownload, DataExportScope, DataExportTask, Entitlements, Goal, GoalInput, HomeSnapshot, ImportConfirmResult, ImportCreateInput, ImportJob, ImportMappingInput, ImportPreview, Invitation, Liability, LiabilityInput, LiabilityPatch, Member, NotificationPreferences, OnboardingInput, OnboardingResult, Order, PrivacyPreferences, RecognitionConfirmResult, RecognitionCreateInput, RecognitionJob, RecognitionJobSummary, RecurringOccurrence, RecurringRule, RecurringRuleInput, RefundRequest, Session, TimelineView, Transaction, TransactionDraft, TransactionDraftPatch, TransactionPage, WeeklyReport } from './types'
+import type { Baseline, RepaymentInput, TransactionQuery, Account, AccountPatch, AnalyticsSnapshot, Book, Budget, BudgetInput, CalendarView, Capabilities, Category, CategoryRule, CategoryRuleInput, CreditCardStatement, DataExportCreateResult, DataExportDownload, DataExportScope, DataExportTask, Entitlements, Goal, GoalInput, HomeSnapshot, ImportConfirmResult, ImportCreateInput, ImportJob, ImportMappingInput, ImportPreview, Invitation, Liability, LiabilityInput, LiabilityPatch, Member, NotificationPreferences, OnboardingInput, OnboardingResult, Order, PrivacyPreferences, RecognitionConfirmResult, RecognitionCreateInput, RecognitionJob, RecognitionJobSummary, RecurringOccurrence, RecurringRule, RecurringRuleInput, RefundRequest, Session, TimelineView, Transaction, TransactionDraft, TransactionDraftPatch, TransactionPage, WeeklyReport } from './types'
 
 interface Envelope<T> { success: boolean; code: number; data?: T; message: string; errorCode?: string; retryable?: boolean; traceId?: string }
 interface AuthSession extends Session { accessToken?: string; refreshToken?: string; refreshFamilyId?: string }
@@ -15,6 +15,7 @@ export class HttpFinanceGateway implements FinanceGateway {
   private readonly baseURL: string
   private readonly tokenKey: string
   private currentBookId = ''
+  private selectionVersion = 0
   private idempotencySequence = 0
   private onboardingKey = ''
   private onboardingPayloadHash = ''
@@ -32,7 +33,15 @@ export class HttpFinanceGateway implements FinanceGateway {
 
   setAuthExpiredHandler(handler: () => void): void { this.authExpiredHandler = handler }
 
-  capabilities = { get: () => this.request<Capabilities>('GET', '/api/v1/capabilities') }
+  private sourceSelection = false
+  capabilities = {
+    get: async (): Promise<GatewayResult<Capabilities>> => {
+      const result = await this.request<Capabilities & { paymentSourceSelection?: boolean; repaymentReversal?: boolean }>('GET', '/api/v1/capabilities')
+      this.sourceSelection = result.ok && result.data.paymentSourceSelection === true
+      if (result.ok) result.data.repayment = { sourceSelection: this.sourceSelection, reversible: result.data.repaymentReversal === true }
+      return result
+    },
+  }
 
   private request<T>(method: WechatMiniprogram.RequestOption['method'], path: string, data?: WechatMiniprogram.IAnyObject, idempotencyKey?: string, retryAuthentication = true): Promise<GatewayResult<T>> {
     return new Promise(resolve => {
@@ -180,16 +189,25 @@ export class HttpFinanceGateway implements FinanceGateway {
   private requireBook<T>(): GatewayResult<T> | null { return this.currentBookId ? null : { ok: false, code: 'validation', message: '请先选择账本', requestId: 'client-book-required', retryable: false } }
 
   session = {
-    get: async (): Promise<GatewayResult<Session>> => this.request<Session>('GET', '/api/v1/session'),
+    get: async (): Promise<GatewayResult<Session>> => {
+      if (!this.tokens.accessToken && !this.tokens.refreshToken) return { ok: false, code: 'unauthorized', message: '请先登录', requestId: 'guest', retryable: false }
+      return this.request<Session>('GET', '/api/v1/session')
+    },
     loginWithWechatCode: async (code: string, displayName?: string, privacyConsent?: { accepted: boolean; policyVersion: string }): Promise<GatewayResult<Session>> => {
       const result = await this.request<AuthSession>('POST', '/api/v1/session/wechat', { code, displayName, privacyConsent }, undefined, false)
       if (!result.ok) return result
+      this.currentBookId = ''
+      this.selectionVersion++
       this.tokens = { accessToken: result.data.accessToken || '', refreshToken: result.data.refreshToken || '', refreshFamilyId: result.data.refreshFamilyId || '' }
       wx.setStorageSync(this.tokenKey, this.tokens)
       return { ...result, data: { accountId: result.data.accountId, displayName: result.data.displayName, status: result.data.status, privacyConsentRequired: result.data.privacyConsentRequired, privacyPolicyVersion: result.data.privacyPolicyVersion } }
     },
   }
   profile = { update: (input: { displayName: string }) => this.request<Session>('PUT', '/api/v1/profile', input), updatePrivacyConsent: (input: { accepted: boolean; policyVersion: string }) => this.request<Session>('PUT', '/api/v1/profile/privacy-consent', input) }
+  baselines = {
+    get: async () => this.requireBook<Baseline>() || this.request<Baseline>('GET', this.bookPath('/baselines')),
+    save: async (input: Baseline) => this.requireBook<Baseline>() || this.request<Baseline>('PUT', this.bookPath('/baselines'), { ...input }),
+  }
   onboarding = {
     complete: async (input: OnboardingInput): Promise<GatewayResult<OnboardingResult>> => {
       const payloadHash = JSON.stringify(input)
@@ -205,12 +223,20 @@ export class HttpFinanceGateway implements FinanceGateway {
   }
   books = {
     list: async (): Promise<GatewayResult<Book[]>> => { const result = await this.request<Book[]>('GET', '/api/v1/books'); if (result.ok && !this.currentBookId) this.currentBookId = result.data[0]?.id || ''; return result },
-    switchBook: async (bookId: string): Promise<GatewayResult<Book>> => { const result = await this.request<Book>('GET', `/api/v1/books/${bookId}`); if (result.ok) this.currentBookId = bookId; return result },
-    create: async (input: { name: string; kind: Book['kind'] }): Promise<GatewayResult<Book>> => { const result = await this.request<Book>('POST', '/api/v1/books', input); if (result.ok) this.currentBookId = result.data.id; return result },
+    switchBook: async (bookId: string): Promise<GatewayResult<Book>> => {
+      const selection = ++this.selectionVersion
+      const result = await this.request<Book>('GET', '/api/v1/books/' + encodeURIComponent(bookId))
+      if (result.ok && (selection !== this.selectionVersion || result.data.id !== bookId)) {
+        return { ok: false, code: 'conflict', message: '账本已切换', requestId: result.requestId, retryable: false }
+      }
+      if (result.ok) this.currentBookId = bookId
+      return result
+    },
+    create: async (input: { name: string; kind: Book['kind'] }): Promise<GatewayResult<Book>> => this.request<Book>('POST', '/api/v1/books', input),
   }
   members = {
     list: (bookId: string) => this.request<Member[]>('GET', `/api/v1/books/${bookId}/members`),
-    updateRole: async (memberId: string, role: Member['role']): Promise<GatewayResult<Member>> => { const result = await this.request<null>('PATCH' as WechatMiniprogram.RequestOption['method'], this.bookPath(`/members/${memberId}`), { role }); if (!result.ok) return result as GatewayResult<Member>; const members = await this.members.list(this.currentBookId); if (!members.ok) return members as GatewayResult<Member>; const member = members.data.find(item => item.id === memberId); return member ? { ...members, data: member } : { ok: false, code: 'not_found', message: '成员不存在', requestId: result.requestId, retryable: false } },
+    updateRole: async (memberId: string, role: Member['role']): Promise<GatewayResult<Member>> => { const result = await this.request<null>('PUT', this.bookPath(`/members/${memberId}`), { role }); if (!result.ok) return result as GatewayResult<Member>; const members = await this.members.list(this.currentBookId); if (!members.ok) return members as GatewayResult<Member>; const member = members.data.find(item => item.id === memberId); return member ? { ...members, data: member } : { ok: false, code: 'not_found', message: '成员不存在', requestId: result.requestId, retryable: false } },
     remove: async (memberId: string): Promise<GatewayResult<null>> => this.request<null>('DELETE', this.bookPath(`/members/${memberId}`)),
     transferOwnership: async (memberId: string): Promise<GatewayResult<Member>> => { const result = await this.request<null>('POST', this.bookPath('/ownership-transfer'), { memberId }); if (!result.ok) return result as GatewayResult<Member>; const members = await this.members.list(this.currentBookId); if (!members.ok) return members as GatewayResult<Member>; const member = members.data.find(item => item.id === memberId); return member ? { ...members, data: member } : { ok: false, code: 'not_found', message: '成员不存在', requestId: result.requestId, retryable: false } },
     leave: (bookId: string) => this.request<null>('POST', `/api/v1/books/${bookId}/leave`, {}),
@@ -231,14 +257,14 @@ export class HttpFinanceGateway implements FinanceGateway {
     list: async (): Promise<GatewayResult<CategoryRule[]>> => { const missing = this.requireBook<CategoryRule[]>(); return missing || this.request<CategoryRule[]>('GET', this.bookPath('/category-rules')) },
     get: async (ruleId: string): Promise<GatewayResult<CategoryRule>> => { const missing = this.requireBook<CategoryRule>(); return missing || this.request<CategoryRule>('GET', this.bookPath(`/category-rules/${ruleId}`)) },
     create: async (input: CategoryRuleInput): Promise<GatewayResult<CategoryRule>> => { const missing = this.requireBook<CategoryRule>(); return missing || this.request<CategoryRule>('POST', this.bookPath('/category-rules'), input) },
-    update: async (ruleId: string, input: CategoryRuleInput): Promise<GatewayResult<CategoryRule>> => { const missing = this.requireBook<CategoryRule>(); return missing || this.request<CategoryRule>('PATCH' as WechatMiniprogram.RequestOption['method'], this.bookPath(`/category-rules/${ruleId}`), input) },
+    update: async (ruleId: string, input: CategoryRuleInput): Promise<GatewayResult<CategoryRule>> => { const missing = this.requireBook<CategoryRule>(); return missing || this.request<CategoryRule>('PUT', this.bookPath(`/category-rules/${ruleId}`), input) },
     remove: async (ruleId: string): Promise<GatewayResult<null>> => { const missing = this.requireBook<null>(); return missing || this.request<null>('DELETE', this.bookPath(`/category-rules/${ruleId}`)) },
   }
   recurringRules = {
     list: async (): Promise<GatewayResult<RecurringRule[]>> => { const missing = this.requireBook<RecurringRule[]>(); return missing || this.request<RecurringRule[]>('GET', this.bookPath('/recurring-rules')) },
     get: async (ruleId: string): Promise<GatewayResult<RecurringRule>> => { const missing = this.requireBook<RecurringRule>(); return missing || this.request<RecurringRule>('GET', this.bookPath(`/recurring-rules/${ruleId}`)) },
     create: async (input: RecurringRuleInput): Promise<GatewayResult<RecurringRule>> => { const missing = this.requireBook<RecurringRule>(); return missing || this.request<RecurringRule>('POST', this.bookPath('/recurring-rules'), input) },
-    update: async (ruleId: string, input: RecurringRuleInput): Promise<GatewayResult<RecurringRule>> => { const missing = this.requireBook<RecurringRule>(); return missing || this.request<RecurringRule>('PATCH' as WechatMiniprogram.RequestOption['method'], this.bookPath(`/recurring-rules/${ruleId}`), input) },
+    update: async (ruleId: string, input: RecurringRuleInput): Promise<GatewayResult<RecurringRule>> => { const missing = this.requireBook<RecurringRule>(); return missing || this.request<RecurringRule>('PUT', this.bookPath(`/recurring-rules/${ruleId}`), input) },
     remove: async (ruleId: string): Promise<GatewayResult<null>> => { const missing = this.requireBook<null>(); return missing || this.request<null>('DELETE', this.bookPath(`/recurring-rules/${ruleId}`)) },
   }
   recurringOccurrences = {
@@ -290,22 +316,31 @@ export class HttpFinanceGateway implements FinanceGateway {
     },
   }
   transactions = {
-    list: async (input?: { status?: Transaction['status']; category?: string; cursor?: string }): Promise<GatewayResult<TransactionPage>> => { const missing = this.requireBook<TransactionPage>(); if (missing) return missing; const query = [`status=${encodeURIComponent(input?.status || '')}`, `category=${encodeURIComponent(input?.category || '')}`, `cursor=${encodeURIComponent(input?.cursor || '')}`].join('&'); return this.request<TransactionPage>('GET', this.bookPath(`/transactions?${query}`)) },
+    list: async (input: TransactionQuery = {}): Promise<GatewayResult<TransactionPage>> => {
+      const missing = this.requireBook<TransactionPage>()
+      if (missing) return missing
+      const query = Object.entries(input).filter(([, value]) => value).map(([key, value]) => key+'='+encodeURIComponent(value)).join('&')
+      return this.request<TransactionPage>('GET', this.bookPath('/transactions'+(query ? '?'+query : '')))
+    },
     trash: async (): Promise<GatewayResult<Transaction[]>> => { const missing = this.requireBook<Transaction[]>(); return missing || this.request<Transaction[]>('GET', this.bookPath('/transactions/trash')) },
     get: (id: string) => this.request<Transaction>('GET', this.bookPath(`/transactions/${id}`)),
-    save: async (input: Omit<Transaction, 'id'> & { id?: string }): Promise<GatewayResult<Transaction>> => {
+    save: async (input: Omit<Transaction, 'id'> & { id?: string }, idempotencyKey?: string): Promise<GatewayResult<Transaction>> => {
       const missing = this.requireBook<Transaction>(); if (missing) return missing
+      const bookId = this.currentBookId
       const accounts = await this.accounts.list(); if (!accounts.ok) return accounts as GatewayResult<Transaction>
       const categories = await this.request<Array<{ id: string; name: string; kind: string }>>('GET', this.bookPath('/categories')); if (!categories.ok) return categories as GatewayResult<Transaction>
-      const source = (input.sourceAccountId ? accounts.data.find(item => item.id === input.sourceAccountId) : undefined) || accounts.data.find(item => item.name === input.accountName)
-      const category = (input.categoryId ? categories.data.find(item => item.id === input.categoryId) : undefined) || categories.data.find(item => item.name === input.category)
+      if (this.currentBookId !== bookId) return { ok: false, code: 'conflict', message: '账本已切换，请重新核对', requestId: 'book-changed', retryable: false }
+      const sources = accounts.data.filter(item => input.sourceAccountId ? item.id === input.sourceAccountId : item.name === input.accountName)
+      const source = sources.length === 1 ? sources[0] : undefined
+      const category = categories.data.find(item => input.categoryId ? item.id === input.categoryId : item.name === input.category && item.kind === (input.kind === 'income' ? 'income' : 'expense'))
       const hasExplicitCategory = Boolean(input.categoryId || input.category?.trim())
       if (!source || (hasExplicitCategory && !category && (input.kind || 'expense') !== 'transfer')) return { ok: false, code: 'validation', message: source ? '请选择有效的分类' : '请选择有效的账户', requestId: 'client-transaction-refs', retryable: false }
       const body = { ...input, kind: input.kind || 'expense', sourceAccountId: source.id, categoryId: category?.id || '', version: input.version || 1 }
       this.idempotencySequence += 1
-      return input.id ? this.request<Transaction>('PUT', this.bookPath(`/transactions/${input.id}`), body) : this.request<Transaction>('POST', this.bookPath('/transactions'), body, `mp-${Date.now()}-${this.idempotencySequence}`)
+      return input.id ? this.request<Transaction>('PUT', this.bookPath(`/transactions/${input.id}`), body) : this.request<Transaction>('POST', this.bookPath('/transactions'), body, idempotencyKey || `mp-${Date.now()}-${this.idempotencySequence}`)
     },
-    remove: async (id: string): Promise<GatewayResult<null>> => { const current = await this.transactions.get(id); if (!current.ok) return current as GatewayResult<null>; return this.request<null>('DELETE', this.bookPath(`/transactions/${id}?version=${current.data.version || 1}`)) },
+    remove: async (id: string, version: number): Promise<GatewayResult<null>> =>
+      this.requireBook<null>() || this.request<null>('DELETE', this.bookPath('/transactions/'+encodeURIComponent(id)+'?version='+version)),
     restore: async (id: string, version: number): Promise<GatewayResult<Transaction>> => this.request<Transaction>('POST', this.bookPath(`/transactions/${id}/restore?version=${encodeURIComponent(String(version))}`), {}),
   }
   imports = {
@@ -336,11 +371,11 @@ export class HttpFinanceGateway implements FinanceGateway {
       const missing = this.requireBook<ImportConfirmResult>(); if (missing) return missing
       return this.request<ImportConfirmResult>('POST', this.bookPath(`/imports/${encodeURIComponent(jobId)}/confirm`), { draftIds })
     },
-    cancel: async (jobId: string): Promise<GatewayResult<ImportJob>> => {
-      const missing = this.requireBook<ImportJob>(); if (missing) return missing
-      const result = await this.request<Record<string, never>>('POST', this.bookPath(`/imports/${encodeURIComponent(jobId)}/cancel`), {})
-      if (!result.ok) return result as GatewayResult<ImportJob>
-      return this.imports.get(jobId)
+    cancel: async (jobId: string): Promise<GatewayResult<null>> => {
+      const missing = this.requireBook<null>(); if (missing) return missing
+      // A successful cancellation deletes the import state, so GET would be a false failure.
+      const result = await this.request<unknown>('POST', this.bookPath('/imports/' + encodeURIComponent(jobId) + '/cancel'), {})
+      return result.ok ? { ...result, data: null } : result
     },
   }
   budgets = { list: async () => { const missing = this.requireBook<Budget[]>(); return missing || this.request<Budget[]>('GET', this.bookPath('/budgets')) }, save: async (input: BudgetInput) => { const missing = this.requireBook<Budget>(); return missing || this.request<Budget>('PUT', this.bookPath('/budgets'), input) } }
@@ -355,11 +390,20 @@ export class HttpFinanceGateway implements FinanceGateway {
   }
   creditCards = { statements: async () => { const missing = this.requireBook<CreditCardStatement[]>(); return missing || this.request<CreditCardStatement[]>('GET', this.bookPath('/statements')) } }
   statements = { get: async (id: string): Promise<GatewayResult<CreditCardStatement>> => { const rows = await this.creditCards.statements(); if (!rows.ok) return rows as GatewayResult<CreditCardStatement>; const value = rows.data.find(item => item.id === id); return value ? { ok: true, data: value, requestId: rows.requestId } : { ok: false, code: 'not_found', message: '账单不存在', requestId: rows.requestId, retryable: false } } }
-  repayments = { record: async (statementId: string, amountFen: number) => { const missing = this.requireBook<CreditCardStatement>(); return missing || this.request<CreditCardStatement>('POST', this.bookPath(`/statements/${statementId}/repayments`), { amountFen, occurredAt: new Date().toISOString() }) } }
+  repayments = {
+    record: async (statementId: string, amountFen: number, input: RepaymentInput): Promise<GatewayResult<CreditCardStatement>> => {
+      const missing = this.requireBook<CreditCardStatement>()
+      if (missing) return missing
+      if (!this.sourceSelection) return unavailable('请先更新服务，暂不能指定还款来源')
+      if (!input.sourceAccountId || !input.key || !input.version) return { ok: false, code: 'validation', message: '请核对账单和还款来源', requestId: 'repayment-invalid', retryable: false }
+      const { key, ...fields } = input
+      return this.request<CreditCardStatement>('POST', this.bookPath('/statements/'+encodeURIComponent(statementId)+'/repayments'), { ...fields, amountFen }, key)
+    },
+  }
   liabilities = {
     list: async (): Promise<GatewayResult<Liability[]>> => { const missing = this.requireBook<Liability[]>(); return missing || this.request<Liability[]>('GET', this.bookPath('/liabilities')) },
     create: async (input: LiabilityInput): Promise<GatewayResult<Liability>> => { const missing = this.requireBook<Liability>(); return missing || this.request<Liability>('POST', this.bookPath('/liabilities'), input) },
-    update: async (liabilityId: string, input: LiabilityPatch): Promise<GatewayResult<Liability>> => { const missing = this.requireBook<Liability>(); return missing || this.request<Liability>('PATCH' as WechatMiniprogram.RequestOption['method'], this.bookPath(`/liabilities/${liabilityId}`), input) },
+    update: async (liabilityId: string, input: LiabilityPatch): Promise<GatewayResult<Liability>> => { const missing = this.requireBook<Liability>(); return missing || this.request<Liability>('PUT', this.bookPath(`/liabilities/${liabilityId}`), input) },
     remove: async (liabilityId: string): Promise<GatewayResult<null>> => { const missing = this.requireBook<null>(); return missing || this.request<null>('DELETE', this.bookPath(`/liabilities/${liabilityId}`)) },
   }
   entitlements = { get: () => unavailable<Entitlements>('Pro 权益将在后续版本开放') }

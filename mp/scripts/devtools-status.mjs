@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs'
+const config = JSON.parse(readFileSync(new URL('../miniprogram/app.json', import.meta.url),'utf8'))
+
 export const DEVTOOLS_LAYOUT_STATUS = Object.freeze({
   PASS: 'PASS',
   SKIP: 'SKIP',
   FAIL: 'FAIL',
 })
 
-export const DEVTOOLS_EXPECTED_ROUTE_COUNT = 18
+export const DEVTOOLS_EXPECTED_ROUTE_COUNT = config.pages.length + config.subpackages.reduce((sum, group) => sum + group.pages.length, 0)
 
 const valueText = value => {
   if (typeof value === 'string') return value

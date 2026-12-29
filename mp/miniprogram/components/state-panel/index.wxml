@@ -1,6 +1,6 @@
-<view class="panel panel--{{state}}" aria-role="status" aria-live="polite">
-  <view class="panel__mark">{{state === 'loading' ? '…' : state === 'error' ? '!' : state === 'success' ? '✓' : '·'}}</view>
+<view class="panel" aria-role="status" aria-live="polite">
+  <mz-icon name="{{state==='error' ? 'circle-alert' : state==='loading' ? 'clock-3' : state==='success' ? 'circle-check' : 'inbox'}}" tone="{{state==='error' ? 'red' : state==='success' ? 'green' : 'orange'}}" size="{{26}}" badge="{{true}}"/>
   <view class="panel__title">{{title}}</view>
-  <view class="panel__message">{{message}}</view>
+  <view wx:if="{{message}}" class="panel__message">{{message}}</view>
   <button wx:if="{{actionLabel}}" class="panel__action" bindtap="act">{{actionLabel}}</button>
 </view>

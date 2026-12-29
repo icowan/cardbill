@@ -20,6 +20,9 @@ func TestGetReturnsConfiguredCapabilities(t *testing.T) {
 		DataExport:  true,
 	}).Get(context.Background())
 	require.NoError(t, err)
+	require.True(t, response.PaymentSourceSelection)
+	require.True(t, response.RepaymentReversal)
+	require.True(t, response.LedgerSummary)
 	require.True(t, response.Recognition.Enabled)
 	require.Equal(t, int64(10<<20), response.Recognition.MaxUploadBytes)
 	require.Equal(t, 2, response.Recognition.SchemaVersion)

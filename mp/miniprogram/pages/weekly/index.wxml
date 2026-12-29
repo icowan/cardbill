@@ -1,17 +1,38 @@
-<navigation-bar title="周刊" back="{{false}}" color="#171c18" background="#f4f6f1"></navigation-bar>
+<navigation-bar back="{{false}}"/>
 <view class="page">
-  <view class="eyebrow">每周复盘</view><view class="title">少看图，多做决定</view>
-  <state-panel wx:if="{{loading}}" state="loading" title="正在生成本周账页" message="把流水整理成人话结论。"></state-panel>
-  <state-panel wx:elif="{{error}}" state="error" title="周刊暂时不可用" message="{{error}}"></state-panel>
-  <state-panel wx:elif="{{needsLogin}}" state="empty" title="登录后生成周刊" message="每周复盘会把流水整理成人话结论，登录后即可查看。" action-label="微信登录" bind:action="gotoLogin"></state-panel>
+  <view class="mast"><view class="title">周刊</view><button class="link" wx:if="{{report}}" data-view="reports" bindtap="openView">{{report.weekLabel}} <mz-icon name="chevron-down" size="{{15}}"/></button></view>
+  <state-panel wx:if="{{loading}}" state="loading" title="正在整理周刊"/>
+  <state-panel wx:elif="{{needsLogin}}" title="登录后查看周刊" action-label="微信登录" bind:action="gotoLogin"/>
+  <state-panel wx:elif="{{error}}" state="error" title="周刊暂时无法读取" message="{{error}}" action-label="重试" bind:action="load"/>
+  <block wx:elif="{{report.status==='insufficient_data'}}">
+    <view class="empty"><view class="art"><image class="empty-landscape" src="/assets/art/dawn.jpg" mode="aspectFill"/><view class="badge"><mz-icon name="chart-column" tone="orange" size="{{32}}"/></view></view>
+      <view>还需要几笔记录</view><text>{{report.insight}}</text>
+    </view>
+    <button class="primary" wx:if="{{writable}}" bindtap="record">记一笔</button>
+    <button class="text-button" wx:if="{{inbox}}" bindtap="review">去核对凭证</button>
+    <button class="text-button" data-view="reports" bindtap="openView">更多报表与计划</button>
+  </block>
   <block wx:elif="{{report}}">
-    <state-panel wx:if="{{report.status === 'insufficient_data'}}" state="empty" title="再记几天就有结论" message="{{report.insight}}"></state-panel>
-    <block wx:else>
-      <view class="report-lead surface"><view class="eyebrow">{{report.weekLabel}}</view><view class="report-lead__amount">{{spentText}}</view><view class="report-lead__change">比上周 {{changeText}}</view><view class="report-lead__insight">{{report.insight}}</view><view class="report-lead__action"><text class="annotation">{{report.action}}</text></view><button class="text-button" data-view="action" bindtap="openView">编辑下周行动</button></view>
-      <view class="section"><view class="section__head"><view class="section__title">钱花到哪里</view><button class="text-button" data-view="category" bindtap="openView">分类报表</button></view><view class="surface"><view wx:for="{{categories}}" wx:key="name" class="category"><view class="category__line"><view>{{item.name}}</view><view>{{item.amountText}} · {{item.percent}}%</view></view><view class="track"><view class="track__fill" style="width: {{item.percent}}%"></view></view></view></view><view class="chart-summary">文字摘要：{{report.topCategory}}是本周最大支出，图表信息不依赖颜色辨认。</view></view>
-    </block>
-    <view class="section"><view class="section__head"><view class="section__title">预算</view><button class="text-button" data-view="budget" bindtap="openView">管理</button></view><view class="surface"><view wx:for="{{budgets}}" wx:key="id" class="metric"><view class="category__line"><view>{{item.category}}</view><view>{{item.spentText}} / {{item.limitText}}</view></view><view class="track"><view class="track__fill" style="width: {{item.progress}}%"></view></view></view></view></view>
-    <view class="section"><view class="section__head"><view class="section__title">储蓄目标</view><button class="text-button" data-view="goal" bindtap="openView">管理</button></view><view class="surface"><view wx:for="{{goals}}" wx:key="id" class="metric"><view class="category__line"><view>{{item.name}}</view><view>{{item.savedText}} / {{item.targetText}}</view></view><view class="track"><view class="track__fill track__fill--blue" style="width: {{item.progress}}%"></view></view></view></view></view>
-    <view class="report-links"><button class="secondary" data-view="monthly" bindtap="openView">月度现金流</button><button class="secondary" data-view="yearly" bindtap="openView">年度报表</button></view>
+    <view class="surface week">
+      <view class="mast">本周支出<text class="comparison {{report.changePercent>0?'up':''}}">{{changeText||'暂无上周对比'}}</text></view>
+      <view class="amount">{{hiddenAmount?'••••':spentText}}</view>
+      <view class="row__meta" wx:if="{{incomeText}}">收入 {{hiddenAmount?'••••':incomeText}}　结余 {{hiddenAmount?'••••':balanceText}}</view>
+      <view wx:if="{{days.length}}" class="bars">
+        <button wx:for="{{days}}" wx:key="label" class="{{selected===index?'active':''}}" data-index="{{index}}" bindtap="chooseDay" aria-label="周{{item.label}} {{hiddenAmount?'已隐藏':item.amountText}}">
+          <view class="scale"><view class="bar {{item.amountFen<0?'negative':''}}" style="height:{{item.height}}%;bottom:{{item.bottom}}%"/><view class="marker" style="bottom:{{item.zero}}%"/></view>
+          <text>{{item.label}}</text>
+        </button>
+      </view>
+      <view class="caption" wx:if="{{days.length}}">周{{days[selected].label}}支出　{{hiddenAmount?'••••':days[selected].amountText}}</view>
+      <view class="note" wx:else>暂无每日支出明细</view>
+    </view>
+    <view class="action row" data-view="action" bindtap="openView"><mz-icon name="lightbulb" tone="orange"/><view class="row__main"><view>下周行动</view><text>{{report.action||'写下一件想做的事'}}</text></view><mz-icon name="chevron-right" tone="muted"/></view>
+    <view class="section__head"><view class="section__title">支出分布</view><button class="link" data-view="category" bindtap="openView">分类报表 〉</button></view>
+    <view class="surface"><category-chart wx:if="{{categories.length}}" segments="{{categories}}" compact="{{true}}" hidden-amount="{{hiddenAmount}}"/><view class="row" wx:else>暂无已确认支出</view></view>
+    <view class="section__head"><view class="section__title">我的计划</view><button class="link" data-view="reports" bindtap="openView">更多报表 〉</button></view>
+    <view class="plans report-links">
+      <view class="surface" data-view="budget" bindtap="openView"><view><mz-icon name="chart-pie" tone="orange"/>本月预算</view><view class="money">{{hiddenAmount?'••••':remainingText}}</view><text>{{budgets.length?'剩余可用':'尚未设置'}}</text></view>
+      <view class="surface" data-view="goal" bindtap="openView"><view><mz-icon name="flag" tone="blue"/>储蓄目标</view><view class="money">{{hiddenAmount?'••••':savedText}}</view><text>已存入 · {{goals.length}} 个目标</text></view>
+    </view>
   </block>
 </view>

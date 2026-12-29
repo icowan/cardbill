@@ -5,7 +5,7 @@ import {
   isServicePortDisabledError,
 } from '../scripts/devtools-status.mjs'
 
-const passedRoutes = (count = 18) => ({
+const passedRoutes = (count = 19) => ({
   cliAvailable: true,
   totalRoutes: count,
   passedRoutes: count,
@@ -18,7 +18,7 @@ describe('DevTools layout status classifier', () => {
       exitCode: 0,
       reason: 'passed',
     })
-    expect(classifyDevToolsOutcome({ required: true, ...passedRoutes(17) }).status).toBe('FAIL')
+    expect(classifyDevToolsOutcome({ required: true, ...passedRoutes(18) }).status).toBe('FAIL')
   })
 
   it('allows a normal targeted route run to pass', () => {
@@ -72,7 +72,7 @@ describe('DevTools layout status classifier', () => {
     expect(classifyDevToolsOutcome({
       cliAvailable: true,
       servicePortDisabled: true,
-      totalRoutes: 18,
+      totalRoutes: 19,
       passedRoutes: 5,
     })).toEqual({
       status: 'FAIL',

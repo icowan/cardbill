@@ -33,7 +33,7 @@ func base(r *http.Request) requestEnvelope {
 	q := r.URL.Query()
 	vars := mux.Vars(r)
 	version, _ := strconv.ParseInt(q.Get("version"), 10, 64)
-	return requestEnvelope{BookID: vars["bookId"], AccountID: vars["accountId"], TransactionID: vars["id"], Cursor: q.Get("cursor"), Status: q.Get("status"), Category: q.Get("category"), Version: version, IdempotencyKey: r.Header.Get("Idempotency-Key")}
+	return requestEnvelope{BookID: vars["bookId"], AccountID: vars["accountId"], TransactionID: vars["id"], Cursor: q.Get("cursor"), TransactionQuery: TransactionQuery{Status: q.Get("status"), Category: q.Get("category"), Month: q.Get("month"), CategoryID: q.Get("categoryId")}, Version: version, IdempotencyKey: r.Header.Get("Idempotency-Key")}
 }
 func decodeEnvelope(_ context.Context, r *http.Request) (interface{}, error) { return base(r), nil }
 func decodeAccount(_ context.Context, r *http.Request) (interface{}, error) {

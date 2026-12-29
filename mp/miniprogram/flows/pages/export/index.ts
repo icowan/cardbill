@@ -9,6 +9,7 @@ function statusText(status: DataExportTask['status']): string {
 Page({
   data: {
     loading: true,
+    loadError: '',
     unavailable: false,
     error: '',
     canSwitchToProfile: false,
@@ -19,28 +20,39 @@ Page({
     statusText: '',
     creating: false,
     polling: false,
+    savedPath: '',
     downloadState: 'idle' as 'idle' | 'token' | 'downloading' | 'saved',
   },
   onLoad() { void this.load() },
+  onUnload() { this.setData({ polling: false }) },
   async load() {
+    this.setData({ loading: true, loadError: '' })
     const gateway = app.globalData.gateway
-    if (!gateway) { this.setData({ loading: false, error: '运行时尚未就绪' }); return }
+    if (!gateway) { this.setData({ loading: false, loadError: '运行时尚未就绪' }); return }
     const capabilities = app.globalData.store?.capabilities
     const capabilityResult = capabilities ? { ok: true as const, data: capabilities } : await gateway.capabilities.get()
-    if (!capabilityResult.ok || !capabilityResult.data.dataExport) { this.setData({ loading: false, unavailable: true }); return }
+    if (!capabilityResult.ok) { this.setData({ loading: false, loadError: capabilityResult.message }); return }
+    if (!capabilityResult.data.dataExport) { this.setData({ loading: false, unavailable: true }); return }
     const currentBook = app.globalData.store?.currentBook ?? null
     this.setData({ loading: false, currentBook, isBookOwner: currentBook?.role === 'owner' })
   },
   chooseScope(event: WechatMiniprogram.BaseEvent) {
+    if (this.data.creating || this.data.task) return
     const scope = String(event.currentTarget.dataset.scope || 'profile') as DataExportScope
-    if (scope === 'book' && !this.data.isBookOwner) { this.setData({ error: '完整账本导出仅账本所有者可用，请切换为个人资料导出。', canSwitchToProfile: true }); return }
+    if (scope === 'book' && !this.data.isBookOwner) { this.setData({ scope: 'book', error: '只有账本所有者可以导出完整账本。你仍然可以导出自己的个人资料。', canSwitchToProfile: true }); return }
     this.setData({ scope, error: '', canSwitchToProfile: false })
   },
-  switchToProfile() { this.setData({ scope: 'profile', error: '', canSwitchToProfile: false }) },
+  switchToProfile() { this.setData({ scope: 'profile', error: '', canSwitchToProfile: false, polling: false, task: null, downloadState: 'idle' }) },
+  done() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/today/index' }) }) },
+  checkTask() {
+    if (!this.data.task || this.data.polling) return
+    this.setData({ polling: true, error: '' })
+    void this.poll(this.data.task.exportId)
+  },
   async createExport() {
     const gateway = app.globalData.gateway
     if (!gateway || this.data.creating || this.data.polling) return
-    if (this.data.scope === 'book' && (!this.data.currentBook || !this.data.isBookOwner)) { this.setData({ error: '完整账本导出仅账本所有者可用，请切换为个人资料导出。', canSwitchToProfile: true }); return }
+    if (this.data.scope === 'book' && (!this.data.currentBook || !this.data.isBookOwner)) { this.setData({ scope: 'book', error: '只有账本所有者可以导出完整账本。你仍然可以导出自己的个人资料。', canSwitchToProfile: true }); return }
     this.setData({ creating: true, error: '', canSwitchToProfile: false, task: null, downloadState: 'idle' })
     const result = await gateway.dataExport.create({ scope: this.data.scope, ...(this.data.scope === 'book' && this.data.currentBook ? { bookId: this.data.currentBook.id } : {}) })
     this.setData({ creating: false })
@@ -53,6 +65,7 @@ Page({
     const gateway = app.globalData.gateway
     if (!gateway) return
     const result = await gateway.dataExport.get(exportId)
+    if (!this.data.polling || exportId !== this.data.task?.exportId) return
     if (!result.ok) { this.setData({ polling: false, error: result.message }); return }
     this.setData({ task: result.data, statusText: statusText(result.data.status) })
     if (result.data.status === 'preparing') { setTimeout(() => { if (this.data.polling) void this.poll(exportId) }, 1500); return }
@@ -63,14 +76,13 @@ Page({
   async download() {
     const gateway = app.globalData.gateway
     const task = this.data.task
-    if (!gateway || !task || task.status !== 'ready' || this.data.downloadState === 'token' || this.data.downloadState === 'downloading') return
+    if (!gateway || !task || task.status !== 'ready' || this.data.downloadState !== 'idle') return
     this.setData({ downloadState: 'token', error: '' })
     const tokenResult = await gateway.dataExport.requestDownloadToken(task.exportId)
     if (!tokenResult.ok) { this.setData({ downloadState: 'idle', error: tokenResult.code === 'forbidden' && task.scope === 'book' ? '完整账本导出仅账本所有者可下载，请切换为个人资料导出。' : tokenResult.message, canSwitchToProfile: tokenResult.code === 'forbidden' && task.scope === 'book' }); return }
     this.setData({ downloadState: 'downloading' })
     const result = await gateway.dataExport.download(task.exportId, tokenResult.data.token)
     if (!result.ok) { this.setData({ downloadState: 'idle', error: result.code === 'forbidden' && task.scope === 'book' ? '完整账本导出仅账本所有者可下载，请切换为个人资料导出。' : result.message, canSwitchToProfile: result.code === 'forbidden' && task.scope === 'book' }); return }
-    wx.saveFile({ tempFilePath: result.data.tempFilePath, success: saved => { this.setData({ downloadState: 'saved' }); wx.showModal({ title: '导出已保存', content: `文件已保存到微信本地文件：${saved.savedFilePath}`, showCancel: false, confirmText: '知道了' }) }, fail: error => { this.setData({ downloadState: 'idle', error: error.errMsg || '文件保存失败，请重新下载' }) } })
+    wx.saveFile({ tempFilePath: result.data.tempFilePath, success: saved => { this.setData({ downloadState: 'saved', savedPath: saved.savedFilePath }) }, fail: error => { this.setData({ downloadState: 'idle', error: error.errMsg || '文件保存失败，请重新下载' }) } })
   },
-  retry() { this.setData({ error: '' }); void this.createExport() },
 })

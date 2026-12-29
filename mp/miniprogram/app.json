@@ -32,16 +32,18 @@
       ]
     }
   ],
+  "darkmode": true,
+  "themeLocation": "theme.json",
   "window": {
-    "navigationBarTextStyle": "black",
+    "navigationBarTextStyle": "@navigationBarTextStyle",
     "navigationStyle": "custom",
-    "backgroundColor": "#f4f6f1"
+    "backgroundColor": "@backgroundColor"
   },
   "tabBar": {
-    "color": "#667069",
-    "selectedColor": "#176b4d",
-    "backgroundColor": "#ffffff",
-    "borderStyle": "black",
+    "color": "@tabBarColor",
+    "selectedColor": "@tabBarSelectedColor",
+    "backgroundColor": "@tabBarBackgroundColor",
+    "borderStyle": "@tabBarBorderStyle",
     "list": [
       {
         "pagePath": "pages/today/index",
@@ -70,12 +72,13 @@
     ]
   },
   "usingComponents": {
+    "mz-icon": "/components/mz-icon/index",
+    "mz-sheet": "/components/mz-sheet/index",
     "navigation-bar": "/components/app-navigation/index",
     "amount-hero": "/components/amount-hero/index",
     "state-panel": "/components/state-panel/index",
     "ledger-list": "/components/ledger-list/index"
   },
-  "style": "v2",
   "rendererOptions": {
     "skyline": {
       "defaultDisplayBlock": true,

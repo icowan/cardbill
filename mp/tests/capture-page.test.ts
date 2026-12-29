@@ -88,3 +88,89 @@ describe('连续识别采集页', () => {
     expect(removeStorageSync).not.toHaveBeenCalled()
   })
 })
+
+describe('手动记账', () => {
+  async function manualPage() {
+    let definition: Record<string, any> | undefined
+    const store = { session: { accountId: 'account-1' }, currentBookId: 'book-1' }
+    const save = vi.fn().mockResolvedValue({ ok: false, message: '连接中断' })
+    const accounts = [{ id: 'cash1', name: '零钱' }, { id: 'cash2', name: '零钱' }]
+    const categories = [{ id: 'food', name: '餐饮', kind: 'expense' }, { id: 'salary', name: '工资', kind: 'income' }]
+    const create = vi.fn().mockResolvedValue({ ok: true, data: { id: 'fruit', name: '水果', kind: 'expense' } })
+    const gateway = {
+      transactions: { save },
+      accounts: { list: async () => ({ ok: true, data: accounts.slice() }) },
+      categories: { list: async () => ({ ok: true, data: categories }), create },
+    }
+    Object.assign(globalThis, {
+      getApp: () => ({ globalData: { gateway, store } }),
+      Page: (value: Record<string, any>) => { definition = value },
+      wx: { navigateTo: vi.fn() },
+    })
+    await import('../miniprogram/flows/pages/capture/index')
+    const page = {
+      ...definition!,
+      data: structuredClone(definition!.data),
+      setData(patch: Record<string, unknown>) { Object.assign(this.data, patch) },
+    }
+    page.onLoad({ mode: 'manual' })
+    await page.loadManualAccounts()
+    const enter = (...keys: string[]) => keys.forEach(key => page.pressDigit({ currentTarget: { dataset: { key } } }))
+    return { page, save, accounts, create, enter, store }
+  }
+
+  it('换账本或换用户后，旧页面不能继续保存午餐草稿', async () => {
+    const { page, save, store, enter } = await manualPage()
+    enter('2', '5', '.', '6')
+    page.inputMerchant({ detail: { value: '午餐' } })
+    store.currentBookId = 'book-2'
+    await page.saveManual()
+    store.currentBookId = 'book-1'
+    store.session.accountId = 'account-2'
+    await page.saveManual()
+    expect(save).not.toHaveBeenCalled()
+    expect(page.data.manualAmount).toBe('')
+  })
+
+  it('保留同名账户的 ID，失败不清空，原样重试复用时间和幂等键，修改后更换键', async () => {
+    const { page, save, accounts, enter } = await manualPage()
+    enter('0', '2', '8', '.', '.', '5', '0', '9', 'back', '8')
+    expect(page.data.manualAmount).toBe('28.58')
+    await page.saveManual()
+    expect(page.data.manualError).toContain('用途')
+    expect(save).not.toHaveBeenCalled()
+    page.inputMerchant({ detail: { value: '午餐' } })
+    page.changeManualAccount({ detail: { value: 1 } })
+    accounts.reverse()
+    await page.loadManualAccounts()
+    await Promise.all([page.saveManual(), page.saveManual()])
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(page.data).toMatchObject({ phase: 'manual', manualError: '连接中断', manualMerchant: '午餐' })
+    expect(save.mock.calls[0][0]).toMatchObject({ amountFen: 2858, sourceAccountId: 'cash2', categoryId: 'food' })
+    expect(save.mock.calls[0][1]).toBeTruthy()
+    await page.saveManual()
+    expect(save.mock.calls[1]).toEqual(save.mock.calls[0])
+    enter('back', '0')
+    save.mockResolvedValueOnce({ ok: true, data: { id: 'tx1', amountFen: 2850 } })
+    await page.saveManual()
+    expect(save.mock.calls[2][1]).not.toBe(save.mock.calls[0][1])
+    expect(page.data).toMatchObject({ phase: 'success', savedId: 'tx1' })
+    page.finish()
+    expect(wx.navigateTo).toHaveBeenCalledWith({ url: '/flows/pages/record/index?id=tx1' })
+    page.another()
+    expect(page.data).toMatchObject({ phase: 'manual', manualAmount: '', manualMerchant: '', manualRetry: null })
+  })
+
+  it('新增分类后保存失败，重试只写入流水', async () => {
+    const { page, save, create, enter } = await manualPage()
+    enter('00', 'clear', '.', '5')
+    expect(page.data.manualAmount).toBe('0.5')
+    page.inputMerchant({ detail: { value: '桃子' } })
+    page.changeManualCategory({ currentTarget: { dataset: { index: 1 } } })
+    page.inputManualCategory({ detail: { value: '水果' } })
+    await page.saveManual()
+    await page.saveManual()
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[1][0]).toMatchObject({ categoryId: 'fruit', amountFen: 50 })
+  })
+})

@@ -1,31 +1,47 @@
-<navigation-bar title="记一笔" color="#171c18" background="#f4f6f1"></navigation-bar>
-<view class="page page--compact">
-  <block wx:if="{{phase === 'choose'}}">
-    <view class="eyebrow">记一笔</view><view class="title">{{jobInboxEnabled ? '连续记，稍后一起确认' : '上传凭证，核对后入账'}}</view><view class="subtitle">{{jobInboxEnabled ? '相册一次最多选 9 张，识别会在后台排队，不会挡住你继续记录。' : '当前服务端仅支持单笔识别，完成确认后可以继续记录。'}}</view>
-    <view wx:if="{{recognitionEnabled}}" class="capture-primary">
-      <view class="capture-primary__action capture-primary__action--featured" bindtap="chooseImage" data-source="screenshot"><view class="capture-primary__mark"><image src="/assets/icons/image.png" mode="aspectFit"></image></view><view class="capture-primary__title">上传截图</view><view class="capture-primary__meta">从相册选择支付凭证</view></view>
-      <view class="capture-primary__action" bindtap="chooseImage" data-source="camera"><view class="capture-primary__mark"><image src="/assets/icons/camera.png" mode="aspectFit"></image></view><view class="capture-primary__title">拍小票</view><view class="capture-primary__meta">现场拍摄后再确认</view></view>
-    </view>
-    <view wx:else class="capture-disabled surface"><view class="capture-disabled__title">凭证识别暂不可用</view><view class="capture-disabled__meta">{{capabilityError || '服务端尚未开启识别，请改用手动记账。'}}</view></view>
-    <view class="capture-secondary-label">其他方式</view>
-    <view class="capture-secondary surface">
-      <view wx:if="{{recognitionEnabled}}" class="capture-secondary__action" bindtap="showClipboardEditor" hover-class="capture-action--pressed"><view class="capture-secondary__mark"><image src="/assets/icons/clipboard-paste.png" mode="aspectFit"></image></view><view class="capture-secondary__main"><view class="capture-secondary__title">粘贴支付通知</view><view class="capture-secondary__meta">手动输入或粘贴文字</view></view><image class="capture-secondary__arrow" src="/assets/icons/chevron-right.png" mode="aspectFit"></image></view>
-      <view wx:else class="capture-secondary__action capture-secondary__action--disabled"><view class="capture-secondary__mark"><image src="/assets/icons/clipboard-paste.png" mode="aspectFit"></image></view><view class="capture-secondary__main"><view class="capture-secondary__title">粘贴支付通知</view><view class="capture-secondary__meta">凭证识别暂未开放</view></view></view>
-      <view class="capture-secondary__action" bindtap="showManual" hover-class="capture-action--pressed" aria-role="button"><view class="capture-secondary__mark"><image src="/assets/icons/pen-line.png" mode="aspectFit"></image></view><view class="capture-secondary__main"><view class="capture-secondary__title">手动填写</view><view class="capture-secondary__meta">金额与分类</view></view><image class="capture-secondary__arrow" src="/assets/icons/chevron-right.png" mode="aspectFit"></image></view>
-    </view>
-    <view wx:if="{{jobInboxEnabled}}" class="inbox">
-      <view class="section__head"><view class="section__title">待确认收件箱</view><button class="text-button" loading="{{loadingInbox}}" disabled="{{loadingInbox}}" bindtap="refreshInbox">刷新</button></view>
+<navigation-bar title="{{phase === 'manual' ? '手动记账' : phase === 'success' ? '入账结果' : phase === 'clipboard' ? '粘贴支付通知' : phase === 'review' ? '核对凭证' : inboxOnly && jobInboxEnabled ? '识别收件箱' : '凭证识别'}}" />
+<view class="page {{phase === 'manual' ? 'manual' : phase === 'success' || inboxOnly && phase === 'choose' ? 'page--dock' : ''}}">
+  <state-panel wx:if="{{readOnly}}" state="empty" title="{{error ? '账本已切换' : '当前账本仅可查看'}}" message="{{error || '请联系账本所有者开通编辑权限。'}}" action-label="查看流水" bind:action="finish"/>
+  <block wx:elif="{{phase === 'choose'}}">
+    <block wx:if="{{!inboxOnly || !jobInboxEnabled}}">
+      <view class="title">选择记账方式</view>
+      <view class="subtitle">识别完成后，由你核对并确认入账。</view>
+      <view wx:if="{{recognitionEnabled}}" class="capture-primary">
+        <button class="capture-primary__action" bindtap="chooseImage" data-source="screenshot">
+          <mz-icon name="images" tone="orange" size="{{33}}" />相册截图<text>{{jobInboxEnabled ? '一次最多 9 张' : '一次选择 1 张'}}</text>
+        </button>
+        <button class="capture-primary__action" bindtap="chooseImage" data-source="camera">
+          <mz-icon name="camera" tone="blue" size="{{33}}" />拍小票<text>拍摄纸质凭证</text>
+        </button>
+      </view>
+      <state-panel wx:elif="{{loadingCapabilities}}" state="loading" title="正在检查识别服务" />
+      <state-panel wx:else state="empty" title="凭证识别暂不可用" message="{{capabilityError || '服务端尚未开启识别，请改用手动记账。'}}" />
+      <view class="capture-secondary section surface">
+        <button class="capture-secondary__action row" disabled="{{!recognitionEnabled}}" bindtap="showClipboardEditor"><mz-icon name="clipboard-paste" tone="violet" badge="{{true}}"/><text class="row__main">粘贴支付通知</text><mz-icon name="chevron-right" tone="muted"/></button>
+        <button class="capture-secondary__action row" bindtap="showManual"><mz-icon name="pen-line" tone="orange" badge="{{true}}"/><text class="row__main">手动记一笔</text><mz-icon name="chevron-right" tone="muted"/></button>
+        <button class="row" bindtap="openImport"><mz-icon name="file-up" tone="green" badge="{{true}}"/><text class="row__main">导入账单文件</text><mz-icon name="chevron-right" tone="muted"/></button>
+      </view>
+    </block>
+    <view wx:if="{{jobInboxEnabled}}" class="section">
+      <view class="section__head">
+        <view class="{{inboxOnly ? 'title' : 'section__title'}}">{{inboxOnly ? '待确认' : '识别收件箱'}}</view>
+        <button wx:if="{{inboxOnly}}" class="text-button" loading="{{loadingInbox}}" disabled="{{loadingInbox}}" bindtap="refreshInbox" aria-label="刷新"><mz-icon name="refresh-cw" /></button>
+        <button wx:else class="text-button" aria-label="查看待确认收件箱" bindtap="showInbox">查看全部</button>
+      </view>
       <view wx:if="{{submissions.length}}" class="inbox-group"><view class="inbox-group__title">本次提交</view><view class="surface"><view wx:for="{{submissions}}" wx:key="id" class="inbox-row"><view><view class="row__title">{{item.label}}</view><view class="row__meta">{{item.statusText}}</view></view><view class="inbox-row__status inbox-row__status--{{item.status}}">{{item.status === 'failed' ? '失败' : item.status === 'queued' ? '已排队' : item.status === 'uploading' ? '上传中' : '等待'}}</view></view></view></view>
-      <view wx:if="{{reviewJobs.length}}" class="inbox-group"><view class="inbox-group__title">待确认 · {{reviewJobs.length}}</view><view class="surface"><view wx:for="{{reviewJobs}}" wx:key="id" class="inbox-row inbox-row--action" data-id="{{item.id}}" bindtap="openInboxJob"><view><view class="row__title">{{item.sourceLabel}}</view><view class="row__meta">{{item.timeLabel || '刚刚完成'}} · 点击逐笔确认</view></view><view class="inbox-row__status">{{item.statusLabel}} ›</view></view></view></view>
-      <view wx:if="{{runningJobs.length}}" class="inbox-group"><view class="inbox-group__title">处理中 · {{runningJobs.length}}</view><view class="surface"><view wx:for="{{runningJobs}}" wx:key="id" class="inbox-row"><view><view class="row__title">{{item.sourceLabel}}</view><view class="row__meta">{{item.message}}</view></view><view class="inbox-row__status">{{item.progress}}%</view></view></view></view>
-      <view wx:if="{{recentJobs.length}}" class="inbox-group"><view class="inbox-group__title">最近结果</view><view class="surface"><view wx:for="{{recentJobs}}" wx:key="id" class="inbox-row"><view><view class="row__title">{{item.sourceLabel}}</view><view class="row__meta">{{item.timeLabel || item.message}}</view></view><view class="inbox-row__status">{{item.statusLabel}}</view></view></view></view>
+      <view wx:if="{{reviewJobs.length}}" class="inbox-group"><view class="inbox-group__title">待确认 · {{reviewJobs.length}}</view><view class="surface"><view wx:for="{{reviewJobs}}" wx:if="{{inboxOnly || index < 2}}" wx:key="id" class="inbox-row inbox-row--action" data-id="{{item.id}}" bindtap="openInboxJob"><view><view class="row__title">{{item.sourceLabel}}</view><view class="row__meta">{{item.timeLabel || '刚刚完成'}} · 点击逐笔确认</view></view><view class="inbox-row__status">{{item.statusLabel}} ›</view></view></view></view>
+      <view wx:if="{{runningJobs.length}}" class="inbox-group"><view class="inbox-group__title">处理中 · {{runningJobs.length}}</view><view class="surface"><view wx:for="{{runningJobs}}" wx:key="id" class="inbox-row" data-id="{{item.id}}" bindtap="openInboxJob"><view><view class="row__title">{{item.sourceLabel}}</view><view class="row__meta">{{item.message}}</view></view><view class="inbox-row__status">{{item.progress}}%</view></view></view></view>
+      <view wx:if="{{inboxOnly && recentJobs.length}}" class="inbox-group"><view class="inbox-group__title">最近结果</view><view class="surface"><view wx:for="{{recentJobs}}" wx:key="id" class="inbox-row" data-id="{{item.id}}" bindtap="openInboxJob"><view><view class="row__title">{{item.sourceLabel}}</view><view class="row__meta">{{item.timeLabel || item.message}}</view></view><view class="inbox-row__status">{{item.statusLabel}}</view></view></view></view>
       <view wx:if="{{inboxError}}" class="inbox-error">{{inboxError}}，已提交任务不会丢失，可稍后刷新。</view>
       <state-panel wx:if="{{!loadingInbox && !inboxError && !reviewJobs.length && !runningJobs.length && !recentJobs.length && !submissions.length}}" state="empty" title="收件箱还是空的" message="上传截图或粘贴通知后，识别结果会出现在这里。"></state-panel>
     </view>
+    <block wx:if="{{inboxOnly && jobInboxEnabled}}">
+      <view class="note">正在识别的凭证会在后台继续处理，离开本页不影响进度。</view>
+      <view class="dock"><button class="primary" bindtap="backToChoose">继续添加凭证</button></view>
+    </block>
   </block>
   <block wx:elif="{{phase === 'clipboard'}}">
-    <view class="eyebrow">文字识别</view>
-    <view class="title">粘贴支付通知</view>
+    <view class="title">支付通知原文</view>
+    <view class="subtitle">只在你点击粘贴时读取剪贴板。提交前可以删去无关信息。</view>
     <view class="clipboard-editor surface">
       <textarea class="clipboard-editor__input" value="{{clipboardText}}" maxlength="12000" cursor-spacing="28" show-confirm-bar="false" bindinput="inputClipboardText" placeholder="输入或粘贴支付通知内容"></textarea>
       <view class="clipboard-editor__footer"><view class="clipboard-editor__count">{{clipboardTextLength}} 字</view><button class="text-button clipboard-editor__paste" loading="{{readingClipboard}}" disabled="{{readingClipboard}}" bindtap="pasteClipboard">从剪贴板粘贴</button></view>
@@ -33,13 +49,57 @@
     </view>
     <view class="button-stack"><button class="primary" disabled="{{!clipboardText || readingClipboard}}" bindtap="recognizeClipboard">提取信息</button><button class="secondary" disabled="{{readingClipboard}}" bindtap="backToChoose">换一种方式</button></view>
   </block>
-  <block wx:elif="{{phase === 'manual'}}"><view class="eyebrow">手动记账</view><view class="title">这笔花了多少</view><state-panel wx:if="{{loadingManualAccounts}}" state="loading" title="正在读取账户与分类" message="请稍等一下。"></state-panel><state-panel wx:elif="{{error}}" state="error" title="账户或分类读取失败" message="{{error}}" action-label="重新读取" bind:action="retryManual"></state-panel><state-panel wx:elif="{{!manualAccounts.length}}" state="empty" title="先添加一个账户" message="真实流水需要明确从哪个账户支出。" action-label="去添加账户" bind:action="openAccountSetup"></state-panel><block wx:else><view class="form surface"><label>金额（元）<input type="digit" value="{{manualAmount}}" bindinput="inputAmount" placeholder="0.00" /></label><label>商户或用途<input value="{{manualMerchant}}" bindinput="inputMerchant" placeholder="例如：午饭" /></label><label>分类<picker range="{{manualCategoryOptions}}" value="{{manualCategoryIndex}}" bindchange="changeManualCategory"><view class="picker-value">{{manualCategoryOptions[manualCategoryIndex]}}</view></picker></label><label wx:if="{{addingManualCategory}}">新分类名称<input value="{{manualCategoryName}}" bindinput="inputManualCategory" placeholder="例如：加油" maxlength="64" /></label><label>支出账户<picker range="{{manualAccounts}}" value="{{manualAccountIndex}}" bindchange="changeManualAccount"><view class="picker-value">{{manualAccounts[manualAccountIndex]}}</view></picker></label></view><view class="button-stack"><button class="primary" loading="{{savingManual}}" disabled="{{savingManual}}" bindtap="saveManual">记到账里</button><button class="secondary" disabled="{{savingManual}}" bindtap="backToChoose">换一种方式</button></view></block></block>
-  <block wx:elif="{{phase === 'running'}}"><state-panel state="loading" title="正在整理凭证" message="{{statusText}}，进度 {{progress}}%。"></state-panel><view class="progress"><view class="progress__fill" style="width: {{progress}}%"></view></view><button class="secondary cancel" loading="{{cancelling}}" disabled="{{cancelling}}" bindtap="cancelJob">取消任务</button><view class="sr-status" aria-live="polite">{{statusText}}，进度 {{progress}}%</view></block>
+  <block wx:elif="{{phase === 'manual'}}">
+    <state-panel wx:if="{{loadingManualAccounts}}" state="loading" title="正在读取账户与分类" message="请稍等一下。"></state-panel><state-panel wx:elif="{{error}}" state="error" title="账户或分类读取失败" message="{{error}}" action-label="重新读取" bind:action="retryManual"></state-panel><state-panel wx:elif="{{!manualAccounts.length}}" state="empty" title="先添加支出账户" message="记下这笔钱从哪里支出，之后可以随时调整。" action-label="添加账户" bind:action="openAccountSetup"></state-panel>
+    <block wx:else>
+      <view class="amount-label">支出金额</view>
+      <view class="amount-line money">¥<text class="{{manualAmount ? '' : 'placeholder'}} {{manualAmount.length > 8 ? 'long' : ''}}">{{manualAmount || '0.00'}}</text>
+        <button data-key="clear" bindtap="pressDigit" aria-label="清空金额"><mz-icon name="circle-x" tone="muted" size="{{19}}" /></button>
+      </view>
+      <view class="category-grid">
+        <button wx:for="{{manualCategories}}" wx:key="id" wx:if="{{manualCategories.length <= 7 || index < 6}}" data-index="{{index}}" class="{{manualCategoryIndex === index ? 'selected' : ''}}" bindtap="changeManualCategory">
+          <view class="category-icon tone-{{item.icon.tone}}"><mz-icon name="{{item.icon.name}}" tone="{{manualCategoryIndex === index ? 'white' : item.icon.tone}}" size="{{20}}" /></view>
+          <text>{{item.name}}</text>
+        </button>
+        <picker wx:if="{{manualCategories.length > 7}}" range="{{manualCategories}}" range-key="name" value="{{addingManualCategory ? 0 : manualCategoryIndex}}" bindchange="changeManualCategory" disabled="{{savingManual}}">
+          <view class="more {{manualCategoryIndex >= 6 && !addingManualCategory ? 'selected' : ''}}"><view class="category-icon"><mz-icon name="ellipsis" tone="{{manualCategoryIndex >= 6 && !addingManualCategory ? 'white' : 'muted'}}"/></view><text>{{manualCategoryIndex >= 6 && !addingManualCategory ? manualCategories[manualCategoryIndex].name : '更多'}}</text></view>
+        </picker>
+        <button class="{{addingManualCategory ? 'selected' : ''}}" data-index="{{manualCategories.length}}" bindtap="changeManualCategory">
+          <view class="category-icon"><mz-icon name="plus" tone="{{addingManualCategory ? 'white' : 'muted'}}"/></view>新增
+        </button>
+      </view>
+      <view class="surface">
+        <label wx:if="{{addingManualCategory}}" class="field">新分类名称<input disabled="{{savingManual}}" value="{{manualCategoryName}}" bindinput="inputManualCategory" placeholder="例如，加油" maxlength="64" /></label>
+        <label class="field">商户或用途<input disabled="{{savingManual}}" value="{{manualMerchant}}" bindinput="inputMerchant" placeholder="例如，午餐" maxlength="30" /></label>
+        <picker disabled="{{savingManual}}" range="{{accountLabels}}" value="{{manualAccountIndex < 0 ? 0 : manualAccountIndex}}" bindchange="changeManualAccount">
+          <view class="field">支出账户<text class="account-label">{{accountLabels[manualAccountIndex] || '请选择'}}</text><mz-icon name="chevron-right" tone="muted" size="{{16}}" /></view>
+        </picker>
+      </view>
+      <view class="section__head"><text class="row__meta">今天 · {{manualBook}}</text><button class="text-button" disabled="{{savingManual}}" bindtap="backToChoose"><mz-icon name="scan-line" tone="orange" size="{{16}}" /> 凭证识别</button></view>
+      <view class="keypad">
+        <view wx:if="{{manualError}}" class="manual-error" aria-role="alert">{{manualError}}</view>
+        <button wx:for="{{digits}}" wx:key="*this" data-key="{{item}}" bindtap="pressDigit" aria-label="{{item === 'back' ? '退格' : item}}">
+          <mz-icon wx:if="{{item === 'back'}}" name="delete" tone="ink" size="{{23}}" /><text wx:else>{{item}}</text>
+        </button>
+        <button class="enter" loading="{{savingManual}}" disabled="{{savingManual}}" bindtap="saveManual">记下</button>
+      </view>
+    </block>
+  </block>
+  <block wx:elif="{{phase === 'running'}}">
+    <view class="result">
+      <view class="ring" style="background: conic-gradient(var(--brand) {{progress}}%, var(--well) 0)"><view>{{progress}}%</view></view>
+      <view class="title">正在识别凭证</view><view class="subtitle">{{statusText}}</view>
+      <view class="note">确认前不会写入账本。</view>
+    </view>
+    <view class="dock">
+      <button wx:if="{{jobInboxEnabled}}" class="primary" disabled="{{cancelling}}" bindtap="returnInbox">返回收件箱</button>
+      <button wx:if="{{jobId}}" class="secondary" loading="{{cancelling}}" disabled="{{cancelling}}" bindtap="cancelJob">取消任务</button>
+    </view>
+  </block>
   <block wx:elif="{{phase === 'pending'}}"><state-panel state="empty" title="仍在后台处理" message="{{statusText}}"></state-panel><view class="button-stack"><button class="primary" bindtap="checkJob">重新检查</button><button class="secondary" loading="{{cancelling}}" disabled="{{cancelling}}" bindtap="cancelJob">取消任务</button></view></block>
   <block wx:elif="{{phase === 'review'}}">
-    <view class="eyebrow">人话确认</view>
     <view class="title">请看一眼这 {{drafts.length}} 笔</view>
-    <view class="subtitle">账户和分类确认后才能入账；点击确认时会先保存所有选中项。</view>
+    <view class="subtitle">请核对金额、账户和分类。只会记入你选中的流水。</view>
     <view class="drafts">
       <view wx:for="{{drafts}}" wx:key="id" class="draft {{item.selected ? 'draft--selected' : ''}}">
         <view class="draft__head" data-id="{{item.id}}" bindtap="toggleDraft">
@@ -48,9 +108,10 @@
           <view class="draft__kind">{{item.kindLabel}}</view>
           <view class="draft__state">{{item.selected ? '将写入' : '跳过'}}</view>
         </view>
+        <button class="compare" wx:if="{{item.duplicateOf}}" data-id="{{item.id}}" bindtap="compareDuplicate">疑似重复 · 对照原记录</button>
         <view class="draft__fields">
           <label>摘要<input value="{{item.merchant}}" data-id="{{item.id}}" data-field="merchant" bindinput="editDraft" /></label>
-          <label>金额（元）<input type="digit" value="{{item.amountFen / 100}}" data-id="{{item.id}}" data-field="amountFen" bindinput="editDraft" /></label>
+          <label>金额（元）<input type="digit" value="{{item.amountInput}}" data-id="{{item.id}}" data-field="amountFen" bindinput="editDraft" /></label>
           <label>{{item.kind === 'income' || item.kind === 'refund' ? '入账账户' : '来源账户'}}<picker range="{{item.accountOptions}}" range-key="name" data-id="{{item.id}}" value="{{item.accountIndex}}" bindchange="changeDraftAccount"><view class="picker-value {{item.accountPublicId ? '' : 'picker-value--placeholder'}}">{{item.accountLabel}}</view></picker></label>
           <label wx:if="{{item.requiresDestination}}">{{item.kind === 'repayment' ? '信用卡/贷款' : '目标账户'}}<picker range="{{item.destinationAccountOptions}}" range-key="name" data-id="{{item.id}}" value="{{item.destinationAccountIndex}}" bindchange="changeDraftDestinationAccount"><view class="picker-value {{item.destinationAccountPublicId ? '' : 'picker-value--placeholder'}}">{{item.destinationAccountLabel}}</view></picker></label>
           <label wx:if="{{item.requiresCategory}}">{{item.kind === 'income' ? '收入分类' : item.kind === 'refund' ? '原支出分类' : '支出分类'}}<picker range="{{item.categoryOptions}}" range-key="name" data-id="{{item.id}}" value="{{item.categoryIndex}}" bindchange="changeDraftCategory"><view class="picker-value {{item.categoryPublicId ? '' : 'picker-value--placeholder'}}">{{item.categoryLabel}}</view></picker></label>
@@ -62,7 +123,35 @@
     </view>
     <view class="button-stack"><button class="primary" loading="{{confirming}}" disabled="{{confirming || draftBusyId}}" bindtap="confirm">确认选中的流水</button><button class="secondary" loading="{{cancelling}}" disabled="{{cancelling || confirming}}" bindtap="cancelJob">取消，不写入</button></view>
   </block>
-  <block wx:elif="{{phase === 'success'}}"><state-panel state="success" title="记好了" message="{{statusText}}" action-label="查看每一笔" bind:action="finish"></state-panel></block>
-  <block wx:elif="{{phase === 'canceled'}}"><state-panel state="empty" title="操作已取消" message="{{statusText}}" action-label="重新选择" bind:action="backToChoose"></state-panel></block>
-  <block wx:else><state-panel state="error" title="这次没有记成" message="{{error}}" action-label="换一种方式" bind:action="backToChoose"></state-panel></block>
+  <block wx:elif="{{phase === 'success'}}">
+    <view class="result">
+      <mz-icon name="check" tone="green" badge="{{true}}" size="{{35}}"/>
+      <view class="title">已经记下</view><view class="subtitle">{{statusText}}</view>
+      <view wx:if="{{savedId}}" class="surface section">{{manualMerchant}}<view class="money">{{savedAmount}}</view><view class="row__meta">今天 · {{accountLabels[manualAccountIndex]}}</view></view>
+    </view>
+    <view class="dock"><button class="primary" bindtap="finish">查看流水</button><button class="secondary" bindtap="another">再记一笔</button></view>
+  </block>
+  <block wx:elif="{{phase === 'canceled'}}">
+    <state-panel state="empty" title="识别已取消" message="{{statusText}}" action-label="重新选择" bind:action="backToChoose"/>
+    <button wx:if="{{jobInboxEnabled}}" class="secondary" bindtap="returnInbox">查看收件箱</button>
+  </block>
+  <block wx:elif="{{cameraDenied}}">
+    <state-panel state="error" title="无法打开相机" message="可以在微信设置中允许访问相机，或选择其他记账方式。"/>
+    <view class="button-stack"><button class="primary" bindtap="chooseImage" data-source="screenshot">从相册选择</button><button class="secondary" bindtap="showManual">手动填写</button><button class="text-button" open-type="openSetting">检查相机权限</button></view>
+  </block>
+  <block wx:else>
+    <state-panel state="error" title="这次没有记成" message="{{error}}" action-label="换一种方式" bind:action="backToChoose"/>
+    <button class="secondary" bindtap="showManual">手动记一笔</button>
+  </block>
 </view>
+<mz-sheet show="{{!!duplicateDraft}}" title="疑似重复" bind:close="closeDuplicate">
+  <view class="row__meta">当前凭证 · {{duplicateSource}}</view>
+  <view class="row"><text class="row__main">{{duplicateDraft.merchant}}</text><text class="money">{{duplicateDraft.amountText}}</text></view>
+  <view class="row__meta">{{duplicateDraft.occurredAt}}</view>
+  <view class="surface section"><view class="row">{{duplicateOriginal}}</view></view>
+  <view class="note">跳过当前凭证不会删除原记录。</view>
+  <view class="button-stack">
+    <button class="primary" bindtap="toggleDraft" data-id="{{duplicateDraft.id}}" disabled="{{!!draftBusyId}}">{{duplicateDraft.selected ? '只保留原记录' : '保留两笔'}}</button>
+    <button class="secondary" bindtap="closeDuplicate">{{duplicateDraft.selected ? '返回核对' : '继续跳过当前凭证'}}</button>
+  </view>
+</mz-sheet>

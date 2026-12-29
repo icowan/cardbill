@@ -66,12 +66,12 @@ func (l *loggingService) CreateCategory(ctx context.Context, id uint, book strin
 	return l.Service.CreateCategory(ctx, id, book, req)
 }
 
-func (l *loggingService) ListTransactions(ctx context.Context, id uint, book, cursor, status, category string) (res *TransactionList, err error) {
+func (l *loggingService) ListTransactions(ctx context.Context, id uint, book, cursor string, query TransactionQuery) (res *TransactionList, err error) {
 	begin := time.Now()
 	defer func() {
 		_ = l.logger.Log("method", "ListTransactions", "accountId", id, "bookId", book, "took", time.Since(begin), "err", err)
 	}()
-	return l.Service.ListTransactions(ctx, id, book, cursor, status, category)
+	return l.Service.ListTransactions(ctx, id, book, cursor, query)
 }
 
 func (l *loggingService) ListTrash(ctx context.Context, id uint, book string) (res []TransactionResponse, err error) {

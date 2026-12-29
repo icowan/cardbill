@@ -73,4 +73,5 @@ Page({
       },
     ] as PolicySection[],
   },
+  back() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/today/index' }) }) },
 })

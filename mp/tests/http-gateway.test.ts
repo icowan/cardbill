@@ -396,7 +396,7 @@ describe('HttpFinanceGateway', () => {
     expect(requests[1]).toEqual({ url: 'https://api.example.test/api/v1/books/book-1/accounts/account-1', method: 'PUT', data: { balanceFen: 123400, lastFour: '6688', recognitionAliases: ['工资卡'], includeInNetWorth: true } })
   })
 
-  it('reloads the durable import job after cancellation', async () => {
+  it('treats a successful import cancellation as terminal without reading deleted state', async () => {
     const requests: string[] = []
     Object.assign(globalThis, { wx: {
       getStorageSync: () => undefined,
@@ -404,9 +404,7 @@ describe('HttpFinanceGateway', () => {
         requests.push(option.url)
         const data = option.url.endsWith('/books')
           ? [{ id: 'book-1', name: '我的明账', kind: 'personal', role: 'owner' }]
-          : option.url.endsWith('/cancel')
-            ? {}
-            : { id: 'import-1', kind: 'import', status: 'cancelled', progress: 0, source: 'wechat', stats: { total: 0, imported: 0, skipped: 0, failed: 0 }, createdAt: '2026-08-05T00:00:00Z', updatedAt: '2026-08-05T00:00:01Z' }
+          : {}
         option.success({ statusCode: 200, header: {}, data: { success: true, data } })
       },
     } })
@@ -415,10 +413,9 @@ describe('HttpFinanceGateway', () => {
 
     const result = await gateway.imports.cancel('import-1')
 
-    expect(result.ok && result.data.status).toBe('cancelled')
+    expect(result.ok && result.data).toBeNull()
     expect(requests.slice(1)).toEqual([
       'https://api.example.test/api/v1/books/book-1/imports/import-1/cancel',
-      'https://api.example.test/api/v1/books/book-1/imports/import-1',
     ])
   })
 

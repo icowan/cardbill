@@ -1,0 +1,16 @@
+.distribution { padding:18px; }
+.compact { display:flex; gap:16px; align-items:center; padding:15px; }
+.ring { margin:auto; position:relative; width:168px; height:168px; border-radius:50%; }
+.ring::before { content:""; position:absolute; inset:14%; border-radius:50%; background:var(--surface); }
+.compact .ring { width:33vw; height:33vw; max-width:160px; max-height:160px; }
+.chosen { font-weight:650; }
+.center { pointer-events:none; position:absolute; left:17%; right:17%; top:50%; transform:translateY(-50%); text-align:center; font-size:12px; color:var(--muted); }
+.center view,.label { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.center text { font-size:22px; font-weight:650; color:var(--ink); }
+.legend { flex:1; min-width:0; }
+.legend button { display:flex; gap:8px; align-items:center; width:100%; min-height:44px; font-size:15px; text-align:left; padding:0; }
+.compact button { min-height:44px; font-size:13px; gap:6px; }
+.dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+.value { margin-left:auto; font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.legend text { font-size:13px; color:var(--muted); }
+.note { margin:0 16px 12px; }

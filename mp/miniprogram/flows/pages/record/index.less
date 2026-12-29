@@ -1,14 +1,20 @@
-.filter-list { margin-top: 36rpx; border-top: 1rpx solid var(--line); }
-.filter { display: flex; align-items: center; justify-content: space-between; min-height: 100rpx; border-bottom: 1rpx solid var(--line); }
-.filter--active { color: var(--green); font-weight: 800; }
-.apply { margin-top: 36rpx; }
-.detail-amount { margin: 20rpx 0 36rpx; font-family: "IBM Plex Sans Condensed", sans-serif; font-size: 76rpx; font-weight: 700; }
-.detail-amount--income { color: var(--green); }
-.detail-amount--transfer { color: var(--blue); }
-.form { padding: 0 28rpx; }
-.form label { display: grid; grid-template-columns: 150rpx 1fr; align-items: center; min-height: 104rpx; border-bottom: 1rpx solid var(--line); color: var(--muted); font-size: 26rpx; }
-.form label:last-child { border-bottom: 0; }
-.form input,.readonly,.picker-value { color: var(--ink); font-size: 30rpx; font-weight: 700; text-align: right; }
-.form picker { min-width: 0; }
-.picker-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.danger { display: flex; align-items: center; justify-content: center; min-height: 88rpx; border: 1rpx solid #edc3c0; border-radius: 10rpx; background: #fff; color: var(--red); font-size: 30rpx; font-weight: 800; }
+.ticket { margin-top:6px; padding-bottom:8px; }
+.head,.feature { text-align:center; padding:28px 12px; font-size:18px; font-weight:600; overflow-wrap:anywhere; }
+.head>view,.feature>view { margin:10px 0 6px; }
+.head text,.feature text { color:var(--muted); font-size:14px; font-weight:400; }
+.feature { font-size:25px; }
+.amount { font-size:34px; line-height:1.15; letter-spacing:-1px; }
+.income { color:var(--green); }
+.transfer { color:var(--blue); }
+.tear { position:relative; border-top:1px dashed var(--line); margin:0 0 8px; }
+.tear::before,.tear::after { content:''; position:absolute; width:24px; height:24px; border-radius:50%; top:-12px; background:var(--paper); }
+.tear::before { left:-12px; }
+.tear::after { right:-12px; }
+.center { text-align:center; }
+.remove,.failure { color:var(--red); margin-top:14px; }
+.destructive { background:var(--red); margin-top:16px; }
+.check,.circle { width:21px; height:21px; border-radius:50%; }
+.check { display:flex; align-items:center; justify-content:center; background:var(--brand); }
+.circle { border:1px solid var(--muted); }
+.active { background:rgba(251,87,43,.055); }
+.field text { max-width:70%; overflow-wrap:anywhere; }

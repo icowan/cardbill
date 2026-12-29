@@ -10,7 +10,7 @@ describe('二期页面状态', () => {
   it('账户规则可持久化且贷款管理有真实空状态', () => {
     const markup = readPage('account', 'wxml')
     const source = readPage('account', 'ts')
-    const styles = readPage('account', 'less')
+    const styles = fs.readFileSync(path.resolve('miniprogram/app.less'), 'utf8')
 
     expect(markup).toContain('checked="{{account.includeInNetWorth}}"')
     expect(markup).toContain('bindchange="toggleNetWorth"')
@@ -18,9 +18,10 @@ describe('二期页面状态', () => {
     expect(markup).toContain("view === 'loan-edit'")
     expect(markup).toContain('还没有贷款记录')
     expect(markup).not.toContain('action-label="新增贷款"')
-    expect(markup).toContain('<button wx:if="{{!loanEditorOpen}}" class="primary loan-add"')
-    expect(markup).toContain('<view class="loan-actions"><button class="secondary"')
-    expect(styles).toContain('.loan-actions > button')
+    expect(markup).toContain('data-view="loan-edit" bindtap="openView"')
+    expect(markup).toContain('bindtap="saveLiability"')
+    expect(markup).toContain('bindtap="deleteLiability"')
+    expect(styles).toMatch(/\.dock\s*\{[^}]*env\(safe-area-inset-bottom\)/)
     expect(source).toContain('gateway.accounts.updateRules')
   })
 
@@ -43,7 +44,7 @@ describe('二期页面状态', () => {
   it('周期规则编辑器正确闭合启用开关标签', () => {
     const markup = readPage('rules', 'wxml')
 
-    expect(markup).toContain('bindchange="changeRecurringEnabled" color="#176b4d"></switch></label><view class="editor-hint">')
+    expect(markup).toMatch(/<switch [^>]*bindchange="changeRecurringEnabled"[^>]*\/>\s*<\/label>/)
   })
 
   it('不渲染 Pro 套餐、支付或退款按钮', () => {
@@ -126,10 +127,10 @@ describe('二期页面状态', () => {
     const recordMarkup = readPage('record', 'wxml')
 
     expect(reportMarkup).toContain('bindchange="changeBudgetCategory"')
-    expect(reportMarkup).toContain('wx:if="{{!editingBudgetId && addingBudgetCategory}}"')
+    expect(reportMarkup).toContain('wx:if="{{addingBudgetCategory}}"')
     expect(reportSource).toContain('gateway.categories.create')
     expect(reportMarkup).toContain('bindtap="editBudget"')
-    expect(reportMarkup).toContain('编辑时分类和月份保持不变')
+    expect(reportMarkup).toContain('月份和分类保持不变')
     expect(captureMarkup).toContain('bindchange="changeManualCategory"')
     expect(captureMarkup).toContain('wx:if="{{addingManualCategory}}"')
     expect(captureSource).toContain('gateway.categories.create')
@@ -143,7 +144,7 @@ describe('二期页面状态', () => {
   it('储蓄目标使用独立字段保存，预算操作区限制按钮宽度', () => {
     const reportMarkup = readPage('report', 'wxml')
     const reportSource = readPage('report', 'ts')
-    const reportStyles = readPage('report', 'less')
+    const reportStyles = fs.readFileSync(path.resolve('miniprogram/app.less'), 'utf8')
 
     expect(reportMarkup).toContain('goalEditorOpen')
     expect(reportMarkup).toContain('bindinput="inputGoalName"')
@@ -154,7 +155,9 @@ describe('二期页面状态', () => {
     expect(reportMarkup).toContain('bindtap="saveGoal"')
     expect(reportSource).toContain('gateway.goals.save')
     expect(reportSource).not.toContain('wx.showModal')
-    expect(reportStyles).toContain('.budget-editor__actions > button,.goal-editor__actions > button')
+    expect(reportStyles).toMatch(/\.primary, \.secondary\s*\{[^}]*width: 100%/)
+    expect(reportMarkup).toMatch(/class="dock"><button class="primary"[^>]*bindtap="saveBudget"/)
+    expect(reportMarkup).toMatch(/class="dock"><button class="primary"[^>]*bindtap="saveGoal"/)
   })
 
   it('账户详情提供安全编辑字段，并在锁定时禁用类型', () => {
@@ -178,11 +181,11 @@ describe('二期页面状态', () => {
     const timelineMarkup = readPage('account', 'wxml')
     const timelineSource = readPage('account', 'ts')
 
-    expect(transactionSource).toContain("const showInitialLoading = active !== 'all' || !this.data.items.length")
-    expect(transactionMarkup).toContain('transaction__main')
+    expect(transactionSource).toMatch(/loading:\s*!this\.data\.groups\.length\s*\|\|\s*this\.data\.active\s*!==\s*'all'/)
+    expect(transactionMarkup).toContain('group.items')
     expect(transactionMarkup).toContain('item.statusText')
-    expect(transactionSource).toContain('gateway.transactions.list({ cursor })')
-    expect(transactionMarkup).toContain('继续加载')
+    expect(transactionSource).toMatch(/gateway\.transactions\.list\(\{month,.*categoryId.*cursor/s)
+    expect(transactionMarkup).toContain('加载更多')
     expect(transactionMarkup).toContain('refreshError')
     expect(todaySource).toContain("refund: '退款'")
     expect(todaySource).toContain("kind === 'income' || kind === 'refund' ? '+' : kind === 'expense' ? '-' : ''")

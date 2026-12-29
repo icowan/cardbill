@@ -111,11 +111,13 @@ type LedgerTransactionValidation struct {
 }
 
 type LedgerTransactionResult struct {
-	ID         string    `json:"id"`
-	Merchant   string    `json:"merchant"`
-	AmountFen  int64     `json:"amountFen"`
-	OccurredAt time.Time `json:"occurredAt"`
-	Status     string    `json:"status"`
+	RepaymentLink string    `json:"repaymentLink,omitempty"`
+	StatementID   string    `json:"statementId,omitempty"`
+	ID            string    `json:"id"`
+	Merchant      string    `json:"merchant"`
+	AmountFen     int64     `json:"amountFen"`
+	OccurredAt    time.Time `json:"occurredAt"`
+	Status        string    `json:"status"`
 }
 
 type ConfirmResponse struct {

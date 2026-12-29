@@ -685,6 +685,7 @@ func createWorkerBaseTables(t *testing.T, db *gorm.DB) {
 	statements := []string{
 		"CREATE TABLE finance_users (id INTEGER PRIMARY KEY)",
 		"CREATE TABLE finance_books (id INTEGER PRIMARY KEY, public_id TEXT NOT NULL UNIQUE)",
+		"CREATE TABLE finance_transactions (public_id TEXT PRIMARY KEY, book_id INTEGER, kind TEXT, merchant TEXT, amount_fen INTEGER, occurred_at DATETIME, deleted_at DATETIME)",
 		"CREATE TABLE finance_book_members (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL, book_id INTEGER NOT NULL, account_id INTEGER NOT NULL, role TEXT NOT NULL)",
 		"CREATE TABLE finance_accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL UNIQUE, book_id INTEGER NOT NULL)",
 		"CREATE TABLE finance_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL UNIQUE, book_id INTEGER NOT NULL)",

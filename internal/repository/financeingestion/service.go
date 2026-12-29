@@ -610,6 +610,23 @@ func (r *repository) ReplaceDraftsAndMarkJobNeedsReview(ctx context.Context, acc
 			return err
 		}
 		for _, input := range inputs {
+			if job.Kind == types.FinanceIngestionJobKindRecognition && input.OccurredAt != nil && input.DuplicateOf == nil && strings.TrimSpace(input.Merchant) != "" {
+				at := input.OccurredAt.UTC()
+				var match struct{ PublicID string }
+				err := tx.Table("finance_transactions").Select("public_id").
+					Where("book_id=? AND deleted_at IS NULL AND kind=? AND merchant=? AND amount_fen=?", bookID, input.Kind, strings.TrimSpace(input.Merchant), input.AmountFen).
+					Where("occurred_at BETWEEN ? AND ?", at.Add(-5*time.Minute), at.Add(5*time.Minute)).
+					Order("occurred_at DESC, public_id DESC").Limit(1).Find(&match).Error
+				if err != nil {
+					return err
+				}
+				if match.PublicID != "" {
+					input.DuplicateOf = &match.PublicID
+				}
+			}
+			if input.DuplicateOf != nil {
+				input.Selected = false
+			}
 			drafts = append(drafts, newDraft(job.ID, accountID, bookID, input, now))
 		}
 		if err := tx.WithContext(ctx).Create(&drafts).Error; err != nil {

@@ -9,18 +9,22 @@ type StatementRequest struct {
 	TotalFen         int64  `json:"totalFen"`
 }
 type StatementResponse struct {
-	ID       string `json:"id"`
-	CardID   string `json:"cardId"`
-	Period   string `json:"period"`
-	DueAt    string `json:"dueAt"`
-	TotalFen int64  `json:"totalFen"`
-	PaidFen  int64  `json:"paidFen"`
-	Status   string `json:"status"`
-	Version  int64  `json:"version"`
+	TransactionID string `json:"transactionId,omitempty"`
+	ID            string `json:"id"`
+	CardID        string `json:"cardId"`
+	Period        string `json:"period"`
+	DueAt         string `json:"dueAt"`
+	TotalFen      int64  `json:"totalFen"`
+	PaidFen       int64  `json:"paidFen"`
+	Status        string `json:"status"`
+	Version       int64  `json:"version"`
 }
 type RepaymentRequest struct {
-	AmountFen  int64  `json:"amountFen"`
-	OccurredAt string `json:"occurredAt"`
+	SourceAccountID string `json:"sourceAccountId"`
+	Version         int64  `json:"version"`
+	IdempotencyKey  string `json:"-"`
+	AmountFen       int64  `json:"amountFen"`
+	OccurredAt      string `json:"occurredAt"`
 }
 type LiabilityResponse struct {
 	ID                string `json:"id"`

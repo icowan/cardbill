@@ -8,13 +8,14 @@ import (
 )
 
 type requestEnvelope struct {
-	BookID, AccountID, TransactionID, IdempotencyKey, BodyHash, Cursor, Status, Category string
-	Version                                                                              int64
-	Account                                                                              AccountRequest
-	AccountRule                                                                          AccountRuleRequest
-	AccountPatch                                                                         AccountPatchRequest
-	CategoryInput                                                                        CategoryRequest
-	Transaction                                                                          TransactionRequest
+	BookID, AccountID, TransactionID, IdempotencyKey, BodyHash, Cursor string
+	TransactionQuery
+	Version       int64
+	Account       AccountRequest
+	AccountRule   AccountRuleRequest
+	AccountPatch  AccountPatchRequest
+	CategoryInput CategoryRequest
+	Transaction   TransactionRequest
 }
 type Endpoints struct{ ListAccounts, CreateAccount, UpdateAccount, PatchAccount, ListCategories, CreateCategory, ListTransactions, ListTrash, GetTransaction, CreateTransaction, UpdateTransaction, DeleteTransaction, RestoreTransaction endpoint.Endpoint }
 
@@ -49,7 +50,7 @@ func MakeEndpoints(s Service) Endpoints {
 	}), CreateCategory: wrap(func(ctx context.Context, id uint, r requestEnvelope) (interface{}, error) {
 		return s.CreateCategory(ctx, id, r.BookID, r.CategoryInput)
 	}), ListTransactions: wrap(func(ctx context.Context, id uint, r requestEnvelope) (interface{}, error) {
-		return s.ListTransactions(ctx, id, r.BookID, r.Cursor, r.Status, r.Category)
+		return s.ListTransactions(ctx, id, r.BookID, r.Cursor, r.TransactionQuery)
 	}), ListTrash: wrap(func(ctx context.Context, id uint, r requestEnvelope) (interface{}, error) {
 		return s.ListTrash(ctx, id, r.BookID)
 	}), GetTransaction: wrap(func(ctx context.Context, id uint, r requestEnvelope) (interface{}, error) {

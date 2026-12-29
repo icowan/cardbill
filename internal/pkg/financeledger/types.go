@@ -52,6 +52,8 @@ type TransactionRequest struct {
 	Version              int64  `json:"version"`
 }
 type TransactionResponse struct {
+	RepaymentLink        string `json:"repaymentLink,omitempty"`
+	StatementID          string `json:"statementId,omitempty"`
 	ID                   string `json:"id"`
 	Merchant             string `json:"merchant"`
 	Note                 string `json:"note,omitempty"`
@@ -68,7 +70,15 @@ type TransactionResponse struct {
 	DeletedAt            string `json:"deletedAt,omitempty"`
 	Version              int64  `json:"version"`
 }
+type TransactionQuery struct {
+	Status, Category, CategoryID, Month string
+}
+type TransactionSummary struct {
+	IncomeFen int64 `json:"incomeFen"`
+	SpentFen  int64 `json:"spentFen"`
+}
 type TransactionList struct {
+	Summary    TransactionSummary    `json:"summary"`
 	Items      []TransactionResponse `json:"items"`
 	NextCursor string                `json:"nextCursor,omitempty"`
 }

@@ -205,3 +205,27 @@ func timeLocation(t *testing.T) *time.Location {
 	require.NoError(t, err)
 	return location
 }
+
+func TestLinkedRepaymentAppearsOnceAndTracksDeletion(t *testing.T) {
+	timeline, core, _, id, book, cash, credit, _ := testTimelineRepositories(t)
+	ctx := t.Context()
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	st, err := core.SaveStatement(ctx, id, book, financecore.StatementInput{AccountID: credit.ID, Period: "2026-12", TotalFen: 1000, DueAt: now.AddDate(0, 1, 0)})
+	require.NoError(t, err)
+	paid, err := core.RecordRepayment(ctx, id, book, st.PublicID, financecore.RepaymentInput{SourceAccountID: cash.ID, Version: st.Version, AmountFen: 200, IdempotencyKey: "pay", OccurredAt: now})
+	require.NoError(t, err)
+	check := func(count int) {
+		calendar, err := timeline.ListCalendar(ctx, id, book, "2026-12")
+		require.NoError(t, err)
+		require.Len(t, calendar.Events, count)
+		payments, err := timeline.ListTimeline(ctx, id, book, "2026-12-01", "2026-12-31", []string{"repayment"})
+		require.NoError(t, err)
+		require.Len(t, payments.Events, count)
+	}
+	check(1)
+	require.NoError(t, core.DeleteTransaction(ctx, id, book, paid.TransactionID, 1))
+	check(0)
+	_, err = core.RestoreTransaction(ctx, id, book, paid.TransactionID, 2)
+	require.NoError(t, err)
+	check(1)
+}

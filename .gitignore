@@ -6,7 +6,8 @@ app.cfg
 .env.prod
 .codex/config.toml
 storage/
-mingzhang
+/mingzhang
 mp/node_modules/
+mp/dist/
 mp/miniprogram/miniprogram_npm/
 mp/project.private.config.json

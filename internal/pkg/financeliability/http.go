@@ -14,7 +14,7 @@ func RegisterRoutes(r *mux.Router, e Endpoints, auth func(http.Handler) http.Han
 	r.Handle("/books/{bookId}/statements", auth(kithttp.NewServer(e.ListStatements, decodeEmpty, encode.FinanceJSONResponse, o...))).Methods(http.MethodGet)
 	r.Handle("/books/{bookId}/liabilities", auth(kithttp.NewServer(e.ListLiabilities, decodeEmpty, encode.FinanceJSONResponse, o...))).Methods(http.MethodGet)
 	r.Handle("/books/{bookId}/liabilities", auth(kithttp.NewServer(e.CreateLiability, decodeLiability, encode.FinanceJSONResponse, o...))).Methods(http.MethodPost)
-	r.Handle("/books/{bookId}/liabilities/{id}", auth(kithttp.NewServer(e.UpdateLiability, decodeLiabilityPatch, encode.FinanceJSONResponse, o...))).Methods(http.MethodPatch)
+	r.Handle("/books/{bookId}/liabilities/{id}", auth(kithttp.NewServer(e.UpdateLiability, decodeLiabilityPatch, encode.FinanceJSONResponse, o...))).Methods(http.MethodPatch, http.MethodPut)
 	r.Handle("/books/{bookId}/liabilities/{id}", auth(kithttp.NewServer(e.DeleteLiability, decodeEmpty, encode.FinanceJSONResponse, o...))).Methods(http.MethodDelete)
 	r.Handle("/books/{bookId}/statements", auth(kithttp.NewServer(e.SaveStatement, decodeStatement, encode.FinanceJSONResponse, o...))).Methods(http.MethodPut)
 	r.Handle("/books/{bookId}/statements/{id}/repayments", auth(kithttp.NewServer(e.RecordRepayment, decodeRepayment, encode.FinanceJSONResponse, o...))).Methods(http.MethodPost)
@@ -32,6 +32,7 @@ func decodeStatement(_ context.Context, r *http.Request) (interface{}, error) {
 }
 func decodeRepayment(_ context.Context, r *http.Request) (interface{}, error) {
 	v := base(r)
+	v.Repayment.IdempotencyKey = r.Header.Get("Idempotency-Key")
 	if e := json.NewDecoder(r.Body).Decode(&v.Repayment); e != nil {
 		return nil, encode.NewFinanceError(encode.FinanceValidation, "请求 JSON 无效")
 	}

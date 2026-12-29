@@ -34,6 +34,7 @@ func NewService(availability Availability) Service {
 
 func (s *service) Get(context.Context) (*Response, error) {
 	return &Response{
+		PaymentSourceSelection: true, RepaymentReversal: true, LedgerSummary: true,
 		Recognition: RecognitionCapability{
 			Enabled: s.availability.Recognition, MaxUploadBytes: maxUploadBytes, SchemaVersion: recognitionSchemaVersion,
 			SupportedKinds: append([]string(nil), recognitionSupportedKinds...), JobInbox: s.availability.Recognition,

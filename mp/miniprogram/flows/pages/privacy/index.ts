@@ -20,7 +20,8 @@ Page({
     if (!gateway) { this.setData({ loading: false, error: '运行时尚未就绪' }); return }
     const capabilities = app.globalData.store?.capabilities
     const capabilityResult = capabilities ? { ok: true as const, data: capabilities } : await gateway.capabilities.get()
-    if (!capabilityResult.ok || !capabilityResult.data.privacy) { this.setData({ loading: false, unavailable: true }); return }
+    if (!capabilityResult.ok) { this.setData({ loading: false, error: capabilityResult.message }); return }
+    if (!capabilityResult.data.privacy) { this.setData({ loading: false, unavailable: true }); return }
     const result = await gateway.privacyPreferences.get()
     if (!result.ok) { this.setData({ loading: false, capabilities: capabilityResult.data, error: result.message }); return }
     this.setData({ loading: false, capabilities: capabilityResult.data, preferences: result.data, retentionIndex: result.data.originalImageRetention === 'keep_30_days' ? 1 : 0 })
@@ -36,7 +37,7 @@ Page({
     this.setData({ saving: true, error: '' })
     const result = await gateway.privacyPreferences.update(patch)
     this.setData({ saving: false })
-    if (!result.ok) { this.setData({ error: result.message }); return }
+    if (!result.ok) { this.setData({ error: result.message, preferences: this.data.preferences }); return }
     this.setData({ preferences: result.data, retentionIndex })
   },
   retry() { this.setData({ loading: true, error: '' }); void this.load() },

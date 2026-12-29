@@ -446,6 +446,7 @@ func createTestBaseTables(t *testing.T, db *gorm.DB) {
 	statements := []string{
 		"CREATE TABLE finance_users (id INTEGER PRIMARY KEY)",
 		"CREATE TABLE finance_books (id INTEGER PRIMARY KEY, public_id TEXT NOT NULL UNIQUE)",
+		"CREATE TABLE finance_transactions (public_id TEXT PRIMARY KEY, book_id INTEGER, kind TEXT, merchant TEXT, amount_fen INTEGER, occurred_at DATETIME, deleted_at DATETIME)",
 		"CREATE TABLE finance_book_members (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL, book_id INTEGER NOT NULL, account_id INTEGER NOT NULL, role TEXT NOT NULL)",
 		"CREATE TABLE finance_accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL UNIQUE, book_id INTEGER NOT NULL)",
 		"CREATE TABLE finance_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT NOT NULL UNIQUE, book_id INTEGER NOT NULL)",
@@ -462,4 +463,35 @@ func createTestBaseTables(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Exec("INSERT INTO finance_book_members(public_id,book_id,account_id,role) VALUES ('member-a',1,1,'owner'),('member-a-viewer',1,2,'viewer'),('member-b',2,1,'owner')").Error)
 	require.NoError(t, db.Exec("INSERT INTO finance_accounts(id,public_id,book_id) VALUES (1,'account-a',1),(2,'account-b',2)").Error)
 	require.NoError(t, db.Exec("INSERT INTO finance_categories(id,public_id,book_id) VALUES (1,'category-a',1),(2,'category-b',2)").Error)
+}
+
+func TestRecognitionDuplicateOnlySuggestsLiveMatchingBookTransactions(t *testing.T) {
+	db, repo := newTestRepository(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	job, err := repo.CreateJob(ctx, 1, "book-a", CreateJobInput{Kind: types.FinanceIngestionJobKindRecognition})
+	require.NoError(t, err)
+	_, err = repo.LeaseJobsByKind(ctx, types.FinanceIngestionJobKindRecognition, "worker", now, now.Add(time.Minute), 1)
+	require.NoError(t, err)
+	require.NoError(t, db.Exec(`INSERT INTO finance_transactions VALUES
+ ('match',1,'expense','咖啡',500,?,NULL),('foreign',2,'expense','咖啡',500,?,NULL),
+ ('deleted',1,'expense','咖啡',500,?,?),('other-kind',1,'refund','咖啡',500,?,NULL)`,
+		now.Add(-2*time.Minute), now, now, now, now).Error)
+	match := DraftInput{Kind: types.FinanceTransactionKindExpense, Merchant: "咖啡", AmountFen: 500, OccurredAt: &now, Selected: true}
+	later := now.Add(4 * time.Minute)
+	outside := match
+	outside.OccurredAt = &later
+	explicit := match
+	external := "existing-reference"
+	explicit.DuplicateOf = &external
+	drafts, err := repo.ReplaceDraftsAndMarkJobNeedsReview(ctx, 1, "book-a", job.PublicID, "worker", []DraftInput{match, outside, explicit}, now)
+	require.NoError(t, err)
+	require.Len(t, drafts, 3)
+	require.NotNil(t, drafts[0].DuplicateOf)
+	require.Equal(t, "match", *drafts[0].DuplicateOf)
+	require.False(t, drafts[0].Selected)
+	require.Nil(t, drafts[1].DuplicateOf)
+	require.True(t, drafts[1].Selected)
+	require.Equal(t, external, *drafts[2].DuplicateOf)
+	require.False(t, drafts[2].Selected)
 }

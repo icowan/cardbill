@@ -2,6 +2,8 @@ export type ISODateTime = string
 export type MoneyFen = number
 
 export interface Capabilities {
+  ledgerSummary?: boolean
+  repayment?: { sourceSelection: boolean; reversible: boolean }
   recognition: { enabled: boolean; maxUploadBytes: number; schemaVersion: number; supportedKinds: TransactionKind[]; jobInbox?: boolean; referenceMatching?: boolean; categorySuggestions?: boolean }
   import: { csv: boolean; xlsx: boolean; pdf: boolean }
   rules: boolean
@@ -15,11 +17,13 @@ export interface Capabilities {
 export interface Session { accountId: string; displayName: string; status: 'onboarding' | 'active'; privacyConsentRequired: boolean; privacyPolicyVersion: string }
 export interface Book { id: string; name: string; kind: 'personal' | 'family'; role: 'owner' | 'editor' | 'viewer' }
 export interface Entitlements { plan: 'free' | 'pro'; recognitionUsed: number; recognitionLimit: number; importUsed: number; importLimit: number; expiresAt?: ISODateTime }
-export interface SafeToSpend { amountFen: MoneyFen; status: 'ready' | 'insufficient_data'; incomeFen: MoneyFen; fixedCostsFen: MoneyFen; cardRepaymentsFen: MoneyFen; goalContributionFen: MoneyFen; daysRemaining: number; explanation: string }
+export interface Baseline { monthlyIncomeFen: MoneyFen; monthlyFixedCostsFen: MoneyFen; monthlyGoalFen: MoneyFen }
+export interface SafeToSpend { monthlySpentFen?: MoneyFen; amountFen: MoneyFen; status: 'ready' | 'insufficient_data'; incomeFen: MoneyFen; fixedCostsFen: MoneyFen; cardRepaymentsFen: MoneyFen; goalContributionFen: MoneyFen; daysRemaining: number; explanation: string }
 export interface TaskItem { id: string; title: string; detail: string; tone: 'normal' | 'warning' | 'danger'; route: string }
 export type TransactionKind = 'expense' | 'income' | 'transfer' | 'repayment' | 'refund'
-export interface Transaction { id: string; merchant: string; category: string; amountFen: MoneyFen; accountName: string; occurredAt: ISODateTime; status: 'confirmed' | 'pending' | 'duplicate'; note?: string; kind?: TransactionKind; sourceAccountId?: string; destinationAccountId?: string; categoryId?: string; version?: number; deletedAt?: ISODateTime }
-export interface TransactionPage { items: Transaction[]; nextCursor?: string }
+export interface Transaction { repaymentLink?: 'linked' | 'legacy' | 'standalone'; statementId?: string; id: string; merchant: string; category: string; amountFen: MoneyFen; accountName: string; occurredAt: ISODateTime; status: 'confirmed' | 'pending' | 'duplicate'; note?: string; kind?: TransactionKind; sourceAccountId?: string; destinationAccountId?: string; categoryId?: string; version?: number; deletedAt?: ISODateTime }
+export interface TransactionQuery { status?: Transaction['status']; category?: string; categoryId?: string; month?: string; cursor?: string }
+export interface TransactionPage { summary?: { incomeFen: MoneyFen; spentFen: MoneyFen }; items: Transaction[]; nextCursor?: string }
 export interface HomeSnapshot { book: Book; safeToSpend: SafeToSpend; tasks: TaskItem[]; recentTransactions: Transaction[]; weeklySpentFen: MoneyFen }
 export interface Category { id: string; name: string; kind: string }
 export interface CategoryRule { id: string; bookId: string; merchant: string; categoryId: string; priority: number; enabled: boolean; createdAt: ISODateTime; updatedAt: ISODateTime }
@@ -53,11 +57,13 @@ export interface Budget { id: string; categoryId: string; category: string; limi
 export interface BudgetInput { id?: string; categoryId: string; category: string; limitFen: MoneyFen; period: string }
 export interface Goal { id: string; name: string; targetFen: MoneyFen; savedFen: MoneyFen; dueAt: ISODateTime }
 export interface GoalInput { id?: string; name: string; targetFen: MoneyFen; savedFen: MoneyFen; dueAt: ISODateTime }
-export interface WeeklyReport { weekLabel: string; status: 'ready' | 'insufficient_data'; spentFen: MoneyFen; changePercent: number; topCategory: string; insight: string; action: string; categorySummary: Array<{ name: string; amountFen: MoneyFen; percent: number }> }
-export interface AnalyticsSnapshot { title: string; summary: string; points: Array<{ label: string; amountFen: MoneyFen }> }
+export interface WeeklyReport { incomeFen?: MoneyFen; previousSpentFen?: MoneyFen; daily?: Array<{ date: string; amountFen: MoneyFen }>; weekLabel: string; status: 'ready' | 'insufficient_data'; spentFen: MoneyFen; changePercent: number; topCategory: string; insight: string; action: string; categorySummary: Array<{ name: string; amountFen: MoneyFen; percent: number }> }
+export interface ReportPeriod { period: string; incomeFen: MoneyFen; spentFen: MoneyFen; balanceFen: MoneyFen; transactionCount: number }
+export interface AnalyticsSnapshot { totalFen?: MoneyFen; periods?: ReportPeriod[]; title: string; summary: string; points: Array<{ label: string; amountFen: MoneyFen }> }
 export interface Account { id: string; name: string; type: 'cash' | 'debit' | 'credit' | 'loan'; balanceFen: MoneyFen; institution: string; includeInNetWorth: boolean; lastFour?: string; recognitionAliases?: string[]; typeEditable?: boolean }
 export interface AccountPatch { name?: string; type?: Account['type']; balanceFen?: MoneyFen; institution?: string; includeInNetWorth?: boolean; lastFour?: string; recognitionAliases?: string[] }
-export interface CreditCardStatement { id: string; cardId: string; period: string; dueAt: ISODateTime; totalFen: MoneyFen; paidFen: MoneyFen; status: 'open' | 'partial' | 'paid' | 'overdue' }
+export interface RepaymentInput { key: string; sourceAccountId: string; occurredAt: ISODateTime; version: number }
+export interface CreditCardStatement { transactionId?: string; version?: number; id: string; cardId: string; period: string; dueAt: ISODateTime; totalFen: MoneyFen; paidFen: MoneyFen; status: 'open' | 'partial' | 'paid' | 'overdue' }
 export interface Liability { id: string; name: string; balanceFen: MoneyFen; monthlyPaymentFen: MoneyFen; nextDueAt: ISODateTime }
 export interface LiabilityInput { name: string; balanceFen: MoneyFen; monthlyPaymentFen: MoneyFen; nextDueAt: ISODateTime }
 export interface LiabilityPatch { name?: string; balanceFen?: MoneyFen; monthlyPaymentFen?: MoneyFen; nextDueAt?: ISODateTime }

@@ -14,6 +14,7 @@ Page({
   },
   inputApiBaseURL(event: WechatMiniprogram.Input) { this.setData({ apiBaseURL: event.detail.value, error: '', status: '' }) },
   async saveAndConnect() {
+    if (this.data.saving || getEnvironment() === 'release') return
     this.setData({ saving: true, error: '', status: '' })
     try {
       const apiBaseURL = saveApiBaseURL(this.data.apiBaseURL)
@@ -24,6 +25,6 @@ Page({
       this.setData({ saving: false, error: error instanceof Error ? error.message : '服务地址连接失败' })
     }
   },
-  beginLogin() { wx.navigateTo({ url: '/flows/pages/onboarding/index' }) },
+  beginLogin() { wx.navigateTo({ url: '/auth/pages/login/index' }) },
   goHome() { wx.switchTab({ url: '/pages/today/index' }) },
 })

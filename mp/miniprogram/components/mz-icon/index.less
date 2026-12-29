@@ -1,0 +1,25 @@
+:host { display: inline-flex; flex-shrink: 0; vertical-align: middle; }
+.icon { display: flex; align-items: center; justify-content: center; width: 1em; height: 1em; }
+.badge { width: 2em; height: 2em; border-radius: 50%; background: var(--tint-bg, var(--well)); }
+.crop { overflow: hidden; position: relative; height: 1em; width: 1em; }
+.strip { display: block; width: 100%; height: 1000%; position: absolute; top: 0; left: 0; }
+.white .strip { top: -100%; }
+.muted .strip { top: -200%; }
+.orange .strip { top: -300%; }
+.blue .strip { top: -400%; }
+.green .strip { top: -500%; }
+.violet .strip { top: -600%; }
+.red .strip { top: -700%; }
+.yellow .strip { top: -800%; }
+.aqua .strip { top: -900%; }
+.orange { --tint-bg: rgba(255,95,40,.12); }
+.blue { --tint-bg: rgba(67,125,239,.12); }
+.green { --tint-bg: rgba(0,160,110,.12); }
+.violet { --tint-bg: rgba(144,101,235,.12); }
+.red { --tint-bg: rgba(220,60,70,.12); }
+.yellow { --tint-bg: rgba(198,125,28,.13); }
+.aqua { --tint-bg: rgba(5,134,151,.12); }
+@media (prefers-color-scheme: dark) {
+  .ink .strip { top: -100%; }
+  .strip { filter: brightness(1.45); }
+}

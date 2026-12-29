@@ -90,7 +90,9 @@ func (w recognitionLedgerWriter) RecordStatementRepayment(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return &financerecognition.LedgerTransactionResult{ID: transaction.ID, Merchant: transaction.Merchant, AmountFen: transaction.AmountFen, OccurredAt: transaction.OccurredAt, Status: transaction.Status}, nil
+	return &financerecognition.LedgerTransactionResult{
+		RepaymentLink: transaction.RepaymentLink, StatementID: transaction.StatementID,
+		ID: transaction.ID, Merchant: transaction.Merchant, AmountFen: transaction.AmountFen, OccurredAt: transaction.OccurredAt, Status: transaction.Status}, nil
 }
 
 func (w recognitionLedgerWriter) CreateTransaction(ctx context.Context, accountID uint, bookPublicID, idempotencyKey, bodyHash string, input financerecognition.LedgerTransaction) (*financerecognition.LedgerTransactionResult, error) {
@@ -108,6 +110,8 @@ func (w recognitionLedgerWriter) CreateTransaction(ctx context.Context, accountI
 		return nil, err
 	}
 	return &financerecognition.LedgerTransactionResult{
+		RepaymentLink: transaction.RepaymentLink, StatementID: transaction.StatementID,
+
 		ID:         transaction.ID,
 		Merchant:   transaction.Merchant,
 		AmountFen:  transaction.AmountFen,

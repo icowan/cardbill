@@ -1,35 +1,59 @@
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { chromium } from 'playwright'
+import { designURL, launch } from './design-browser.mjs'
 
-const designPath = path.resolve('../docs/design/2026-07-11-01-明账微信小程序全页面交互设计稿.html')
-const html = fs.readFileSync(designPath, 'utf8')
-const screensBlock = html.slice(html.indexOf('const screens = ['), html.indexOf('const states = ['))
-const statesBlock = html.slice(html.indexOf('const states = ['), html.indexOf('const tabTargets = ['))
-const screenCount = (screensBlock.match(/\{id:'/g) ?? []).length
-const stateCount = (statesBlock.match(/\{id:'/g) ?? []).length
-if (screenCount !== 56) throw new Error(`设计稿主视图应为 56，实际 ${screenCount}`)
-if (stateCount !== 14) throw new Error(`状态画廊应为 14，实际 ${stateCount}`)
-
-const executablePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-if (!fs.existsSync(executablePath)) throw new Error('未找到用于设计检查的本机 Google Chrome')
-const browser = await chromium.launch({ headless: true, executablePath })
-const viewports = [{ width: 1440, height: 1000 }, { width: 320, height: 760 }, { width: 390, height: 844 }, { width: 430, height: 932 }]
-
+const config = JSON.parse(fs.readFileSync('miniprogram/app.json', 'utf8'))
+const routes = [...config.pages, ...config.subpackages.flatMap(p => p.pages.map(name=>p.root+'/'+name))].sort()
+const folder = new URL('./2026-12-29-02-明账逐页设计稿/',designURL)
+const index = fs.readFileSync(new URL('./2026-12-29-04-明账设计索引.md',designURL),'utf8')
+const images = fs.readdirSync(folder, { recursive:true }).filter(f=>f.endsWith('.png'))
+const browser = await launch()
 try {
-  for (const viewport of viewports) {
-    const page = await browser.newPage({ viewport })
-    await page.goto(`file://${designPath}`)
-    await page.waitForSelector('[data-od-id="phone-prototype"]')
-    const overflow = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }))
-    if (overflow.scrollWidth > overflow.clientWidth + 1) throw new Error(`${viewport.width}px 存在页面级水平溢出：${JSON.stringify(overflow)}`)
-    const buttons = await page.locator('button').evaluateAll(nodes => nodes.map(node => { const rect = node.getBoundingClientRect(); return { text: node.textContent?.trim(), width: rect.width, height: rect.height, visible: rect.width > 0 && rect.height > 0 } }).filter(item => item.visible && (item.width < 44 || item.height < 44)))
-    if (buttons.length) throw new Error(`${viewport.width}px 存在小于 44px 的按钮：${JSON.stringify(buttons.slice(0, 3))}`)
-    await page.screenshot({ path: path.join('/tmp', `mingzhang-design-${viewport.width}.png`), fullPage: true })
-    await page.close()
+  const page = await browser.newPage({ viewport:{width:1440,height:1000},colorScheme:'light' })
+  const errors = []
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.goto(designURL)
+  const screens = await page.evaluate(()=>directory.map(id=>({
+    id,number:no(id),name:all[id].name,route:routeOf(all[id].route).split('?')[0],
+  })))
+  assert.equal(screens.length,86)
+  assert.equal(images.length,screens.length)
+  assert.deepEqual([...new Set(screens.filter(s=>s.id!=='pro').map(s=>s.route))].sort(),routes)
+  for (const s of screens) {
+    const img = images.find(f=>path.basename(f)===s.number+'-'+s.name+'.png')
+    assert.ok(img && index.includes(img),'设计稿或索引缺失 '+s.id)
+    if(s.id==='pro')continue
+    const entry = index.split('\n').find(line=>line.includes('`'+s.route+'`'))
+    assert.ok(entry?.includes(img),'路由与画板不一致 '+s.id)
+    assert.ok(fs.existsSync(path.resolve('miniprogram',s.route+'.wxml')))
   }
+  for (const [width,height] of [[320,640],[375,812],[390,844],[430,932]]) {
+    await page.setViewportSize({width,height})
+    for (const theme of ['light','dark']) {
+      const problems = await page.evaluate(mode=>{
+        document.documentElement.dataset.theme=mode
+        const problems=[]
+        for(const id of directory){
+          openBoard(id)
+          const main=document.querySelector('.screen')
+          if(!main || main.scrollWidth>main.clientWidth+1) problems.push(id+' horizontal overflow')
+          const dock=document.querySelector('.dock,.tabs')
+          if(dock && main?.lastElementChild){
+            main.scrollTop=main.scrollHeight
+            if(main.lastElementChild.getBoundingClientRect().bottom>dock.getBoundingClientRect().top+2) problems.push(id+' obscured by dock')
+          }
+          for(const node of main.querySelectorAll('button')) {
+            if(!node.textContent.trim() && !node.getAttribute('aria-label'))problems.push(id+' unlabeled button')
+          }
+        }
+        return problems
+      },theme)
+      assert.deepEqual(problems,[],width+'px '+theme+': '+problems.join(', '))
+    }
+  }
+  assert.deepEqual(errors,[])
+  console.log('Prototype only:',images.length,'boards,',routes.length,'registered routes. Four mobile widths in light and dark.')
 } finally {
   await browser.close()
 }
-
-console.log(`Design check passed: ${screenCount} views, ${stateCount} states, desktop and 320/390/430px screenshots.`)

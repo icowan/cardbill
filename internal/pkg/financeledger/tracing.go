@@ -58,10 +58,10 @@ func (t *tracingService) CreateCategory(ctx context.Context, id uint, book strin
 	return t.Service.CreateCategory(ctx, id, book, req)
 }
 
-func (t *tracingService) ListTransactions(ctx context.Context, id uint, book, cursor, status, category string) (res *TransactionList, err error) {
+func (t *tracingService) ListTransactions(ctx context.Context, id uint, book, cursor string, query TransactionQuery) (res *TransactionList, err error) {
 	ctx, span := t.tracer.Start(ctx, "financeledger.ListTransactions")
 	defer func() { finishSpan(span, err) }()
-	return t.Service.ListTransactions(ctx, id, book, cursor, status, category)
+	return t.Service.ListTransactions(ctx, id, book, cursor, query)
 }
 
 func (t *tracingService) ListTrash(ctx context.Context, id uint, book string) (res []TransactionResponse, err error) {

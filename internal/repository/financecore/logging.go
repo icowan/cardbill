@@ -130,3 +130,19 @@ func (l *loggingRepository) ValidateRecognitionTransactions(ctx context.Context,
 	}()
 	return l.Repository.ValidateRecognitionTransactions(ctx, accountID, bookPublicID, inputs, requireExisting)
 }
+
+func (l *loggingRepository) ListTransactions(ctx context.Context, accountID uint, bookPublicID string, filter TransactionFilter) (res *TransactionPage, err error) {
+	begin := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "ListTransactions", "accountId", accountID, "bookId", bookPublicID, "took", time.Since(begin), "err", err)
+	}()
+	return l.Repository.ListTransactions(ctx, accountID, bookPublicID, filter)
+}
+
+func (l *loggingRepository) RecordRepayment(ctx context.Context, accountID uint, bookPublicID, statementPublicID string, input RepaymentInput) (res *RepaymentResult, err error) {
+	begin := time.Now()
+	defer func() {
+		_ = l.logger.Log("method", "RecordRepayment", "accountId", accountID, "bookId", bookPublicID, "took", time.Since(begin), "err", err)
+	}()
+	return l.Repository.RecordRepayment(ctx, accountID, bookPublicID, statementPublicID, input)
+}

@@ -1,0 +1,18 @@
+{
+  "light": {
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F6F6F8",
+    "tabBarColor": "#676870",
+    "tabBarSelectedColor": "#E5491B",
+    "tabBarBackgroundColor": "#FFFFFF",
+    "tabBarBorderStyle": "black"
+  },
+  "dark": {
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#141417",
+    "tabBarColor": "#B7B7C2",
+    "tabBarSelectedColor": "#FF8359",
+    "tabBarBackgroundColor": "#242428",
+    "tabBarBorderStyle": "white"
+  }
+}

@@ -1,9 +1,120 @@
-<navigation-bar title="{{title}}" color="#171c18" background="#f4f6f1"></navigation-bar>
-<view class="page page--compact">
-  <state-panel wx:if="{{loading}}" state="loading" title="正在整理报表" message="只展示 Gateway 返回的结果。"></state-panel>
-  <state-panel wx:elif="{{error}}" state="error" title="报表没有生成" message="{{error}}" action-label="重新读取" bind:action="retry"></state-panel>
-  <block wx:elif="{{view === 'action'}}"><view class="eyebrow">从结论到行动</view><view class="title">下周只改一件事</view><view class="subtitle">{{report.insight}}</view><textarea class="action-input" value="{{actionText}}" bindinput="inputAction" maxlength="60"></textarea><button class="primary" bindtap="saveAction">保存行动</button></block>
-  <block wx:elif="{{view === 'budget'}}"><view class="eyebrow">月度边界</view><view class="title">预算不是惩罚线</view><view wx:if="{{budgets.length}}" class="surface list"><view wx:for="{{budgets}}" wx:key="id" class="row row--action" data-id="{{item.id}}" bindtap="editBudget"><view><view class="row__title">{{item.category}}</view><view class="row__meta">{{item.period}} · 点击编辑金额</view></view><view class="row__value">¥{{item.limitFen / 100}} ›</view></view></view><state-panel wx:else state="empty" title="本月还没有预算" message="选择一个支出分类，为它设置清晰的月度边界。"></state-panel><button wx:if="{{!budgetEditorOpen}}" class="primary add-button" bindtap="addBudget">新增预算</button><view wx:else class="budget-editor surface"><view class="budget-editor__title">{{editingBudgetId ? '编辑预算金额' : '新增本月预算'}}</view><label wx:if="{{editingBudgetId}}">分类与月份<view class="picker-value readonly--disabled">{{budgetCategoryLabel}} · {{budgetPeriod}}</view><view class="field-help">编辑时分类和月份保持不变。</view></label><label wx:else>分类<picker range="{{budgetCategoryOptions}}" value="{{budgetCategoryIndex}}" bindchange="changeBudgetCategory"><view class="picker-value">{{budgetCategoryOptions[budgetCategoryIndex]}}</view></picker></label><label wx:if="{{!editingBudgetId && addingBudgetCategory}}">新分类名称<input value="{{budgetCategoryName}}" bindinput="inputBudgetCategory" placeholder="例如：加油" maxlength="64" /></label><label>预算金额（元）<input type="digit" value="{{budgetLimit}}" bindinput="inputBudgetLimit" placeholder="0.00" /></label><view class="budget-editor__actions"><button class="secondary" disabled="{{savingBudget}}" bindtap="cancelBudget">取消</button><button class="primary" loading="{{savingBudget}}" disabled="{{savingBudget}}" bindtap="saveBudget">{{editingBudgetId ? '保存修改' : '保存预算'}}</button></view></view></block>
-  <block wx:elif="{{view === 'goal'}}"><view class="eyebrow">存钱计划</view><view class="title">让未来支出有位置</view><view class="surface list"><view wx:for="{{goals}}" wx:key="id" class="row row--action" data-id="{{item.id}}" bindtap="editGoal"><view><view class="row__title">{{item.name}}</view><view class="row__meta">已存 ¥{{item.savedFen / 100}} · 点击编辑</view></view><view class="row__value">目标 ¥{{item.targetFen / 100}} ›</view></view></view><button wx:if="{{!goalEditorOpen}}" class="primary add-button" bindtap="addGoal">新增目标</button><view wx:else class="goal-editor surface"><view class="goal-editor__title">{{editingGoalId ? '编辑储蓄目标' : '新增储蓄目标'}}</view><label>目标名称<input value="{{goalName}}" bindinput="inputGoalName" placeholder="例如：旅行基金" maxlength="64" /></label><label>目标金额（元）<input type="digit" value="{{goalTarget}}" bindinput="inputGoalTarget" placeholder="0.00" /></label><label>已存金额（元）<input type="digit" value="{{goalSaved}}" bindinput="inputGoalSaved" placeholder="可以填写 0" /></label><label>目标日期<picker mode="date" value="{{goalDueDate}}" bindchange="changeGoalDueDate"><view class="picker-value">{{goalDueDate}}</view></picker></label><view class="goal-editor__actions"><button class="secondary" disabled="{{savingGoal}}" bindtap="cancelGoal">取消</button><button class="primary" loading="{{savingGoal}}" disabled="{{savingGoal}}" bindtap="saveGoal">{{editingGoalId ? '保存修改' : '保存目标'}}</button></view></view></block>
-  <block wx:else><view class="eyebrow">{{analytics.title}}</view><view class="title">{{analytics.summary}}</view><view class="chart surface" aria-label="{{analytics.summary}}"><view wx:for="{{points}}" wx:key="label" class="bar-wrap"><view class="bar-value">{{item.amountText}}</view><view class="bar"><view class="bar__fill" style="height: {{item.height}}%"></view></view><view class="bar-label">{{item.label}}</view></view></view><view class="chart-copy">文字摘要：{{analytics.summary}}，图形仅用于快速比较。</view></block>
+<navigation-bar title="{{budgetEditorOpen?(editingBudgetId?'编辑预算':'新增预算'):goalEditorOpen?(editingGoalId?'编辑储蓄目标':'新增储蓄目标'):title}}"/>
+<view class="page page--dock">
+  <state-panel wx:if="{{loading}}" state="loading" title="正在读取"/>
+  <state-panel wx:elif="{{error}}" state="error" title="无法读取报表" message="{{error}}" action-label="重试" bind:action="load"/>
+  <block wx:elif="{{view==='action'}}">
+    <view class="title">下周想试试什么？</view>
+    <view class="subtitle">这周共支出 {{hiddenAmount?'••••':spentText}}。先选一项想调整的开支。</view>
+    <view class="surface pad section">
+      <textarea maxlength="60" value="{{actionText}}" bindinput="inputAction" disabled="{{!writable||savingAction}}" placeholder="写下一件下周可以做到的事"/>
+      <view class="between row__meta">{{nextWeek}}<text>{{actionText.length}} / 60</text></view>
+    </view>
+    <view class="note">保存后会显示在周刊里，可以随时修改。</view>
+    <view class="dock" wx:if="{{writable}}"><button class="primary" loading="{{savingAction}}" disabled="{{savingAction||!actionText}}" bindtap="saveAction">保存行动</button></view>
+  </block>
+  <block wx:elif="{{view==='reports'||view==='monthly'}}">
+    <view class="title">{{view==='reports'?'收支报表':month+' 月现金流'}}</view>
+    <view class="subtitle">{{view==='reports'?year+' 年 '+month+' 月 · '+bookName:hiddenAmount?'已隐藏收支金额':'收入 '+incomeText+'，支出 '+spentText+'。'}}</view>
+    <view class="section surface pad">
+      <view class="sub">本月结余</view><view class="amount">{{hiddenAmount?'••••':balanceText}}</view>
+      <block wx:if="{{view==='reports'}}">
+        <view class="stack"><view class="green" style="flex:{{incomeWidth}}"/><view class="orange" style="flex:{{spentWidth}}"/></view>
+        <view class="between row__meta">收入 {{hiddenAmount?'••••':incomeText}}<text>支出 {{hiddenAmount?'••••':spentText}}</text></view>
+      </block>
+      <block wx:else>
+        <view class="between sub">收入<text class="income">{{hiddenAmount?'••••':incomeText}}</text></view>
+        <view class="track"><view class="green" style="width:{{incomeWidth}}%"/></view>
+        <view class="between sub">支出<text>{{hiddenAmount?'••••':spentText}}</text></view>
+        <view class="track"><view class="orange" style="width:{{spentWidth}}%"/></view>
+      </block>
+    </view>
+    <block wx:if="{{view==='reports'}}">
+      <view class="section__title">收支分析</view>
+      <view class="surface">
+        <view class="row" data-view="category" bindtap="openView"><mz-icon name="chart-pie" tone="orange" badge="{{true}}"/><view class="row__main"><view class="row__title">分类报表</view><view class="row__meta">本月各项支出占比</view></view>〉</view>
+        <view class="row" data-view="monthly" bindtap="openView"><mz-icon name="arrow-left-right" tone="green" badge="{{true}}"/><view class="row__main"><view class="row__title">月度现金流</view><view class="row__meta">收入、支出和结余</view></view>〉</view>
+        <view class="row" data-view="yearly" bindtap="openView"><mz-icon name="chart-no-axes-combined" tone="blue" badge="{{true}}"/><view class="row__main"><view class="row__title">年度趋势</view><view class="row__meta">按月比较结余</view></view>〉</view>
+      </view>
+      <view class="section__title">计划</view>
+      <view class="surface">
+        <view class="row" data-view="budget" bindtap="openView"><mz-icon name="chart-column" tone="violet" badge="{{true}}"/><view class="row__main">本月预算</view>〉</view>
+        <view class="row" data-view="goal" bindtap="openView"><mz-icon name="piggy-bank" tone="orange" badge="{{true}}"/><view class="row__main">储蓄目标</view>〉</view>
+      </view>
+    </block>
+    <block wx:else>
+      <view class="section__title">本月收支</view>
+      <view class="surface">
+        <view class="row" bindtap="openTransactions"><mz-icon name="briefcase-business" tone="green" badge="{{true}}"/><view class="row__main">本月收入</view>{{hiddenAmount?'••••':incomeText}} 〉</view>
+        <view class="row" data-view="category" bindtap="openView"><mz-icon name="shopping-basket" tone="orange" badge="{{true}}"/><view class="row__main">日常支出</view>{{hiddenAmount?'••••':spentText}} 〉</view>
+      </view>
+      <view class="note">结余按收入减去支出计算。可安排金额还会预留固定开支、储蓄目标和期初欠款。</view>
+      <view class="dock"><button class="primary" bindtap="openToday">查看可安排金额</button></view>
+    </block>
+  </block>
+  <block wx:elif="{{view==='yearly'}}">
+    <view class="title">{{year}} 年</view><view class="subtitle">已记录 {{periods.length}} 个月</view>
+    <view class="surface section pad">
+      <view class="sub">累计结余</view><view class="amount">{{hiddenAmount?'••••':balanceText}}</view>
+      <view class="between row__meta">收入 {{hiddenAmount?'••••':incomeText}}<text>支出 {{hiddenAmount?'••••':spentText}}</text></view>
+      <view class="bars"><button wx:for="{{columns}}" wx:key="label" class="{{index===selected?'active':''}}" data-index="{{index}}" bindtap="chooseMonth">
+        <view class="scale"><view class="bar {{item.amountFen<0?'negative':''}}" style="height:{{item.height}}%;bottom:{{item.bottom}}%"/><view class="marker" style="bottom:{{item.zero}}%"/></view><text>{{item.label}}</text>
+      </button></view>
+      <view class="note">{{columns[selected].label}} 月结余 {{hiddenAmount?'••••':columns[selected].amountText}}</view>
+    </view>
+    <view class="section__title">每月结余</view>
+    <view class="surface">
+      <view class="row" wx:for="{{periods}}" wx:key="period"><view class="row__main">{{item.month}} 月<view class="row__meta" wx:if="{{!hiddenAmount}}">收 {{item.incomeText}} · 支 {{item.spentText}}</view></view><view class="row__value">{{hiddenAmount?'••••':item.balanceText}}</view></view>
+    </view>
+    <view class="note">未记录的月份不计入。</view>
+  </block>
+  <block wx:elif="{{view==='category'}}">
+    <view class="title">{{month}} 月支出</view>
+    <view class="subtitle">{{categories[0].share?categories[0].name+'支出最多，占正支出的 '+categories[0].percent+'。':categories.length?'本月暂无正支出':'本月暂无支出'}}</view>
+    <view class="surface section" wx:if="{{categories.length}}"><category-chart segments="{{categories}}" hidden-amount="{{hiddenAmount}}"/></view>
+    <view class="surface section"><view class="row"><mz-icon name="chart-pie" tone="orange" badge="{{true}}"/><view class="row__main">合计<view class="row__meta">{{categories.length}} 个分类</view></view><view class="row__value">{{hiddenAmount?'••••':spentText}}</view></view></view>
+    <view class="dock"><button class="primary" data-view="budget" bindtap="openView">查看分类预算</button></view>
+  </block>
+  <block wx:elif="{{budgetEditorOpen}}">
+    <view class="feature"><mz-icon name="chart-pie" tone="orange" size="{{30}}" badge="{{true}}"/><view>{{editingBudgetId?budgetCategoryLabel+'预算':'新增分类预算'}}</view><text>{{budgetPeriod}}</text></view>
+    <view class="surface">
+      <view class="field">支出分类<text wx:if="{{editingBudgetId}}">{{budgetCategoryLabel}}</text><picker wx:else range="{{budgetCategoryOptions}}" value="{{budgetCategoryIndex}}" bindchange="changeBudgetCategory">{{budgetCategoryOptions[budgetCategoryIndex]}} 〉</picker></view>
+      <label class="field" wx:if="{{addingBudgetCategory}}">新分类<input value="{{budgetCategoryName}}" bindinput="inputBudgetCategory" placeholder="输入分类名称"/></label>
+      <label class="field">预算金额（元）<input type="digit" value="{{budgetLimit}}" bindinput="inputBudgetLimit" placeholder="0.00"/></label>
+    </view>
+    <view wx:if="{{editingBudgetId}}" class="note">当月已用 {{hiddenAmount?'••••':editingSpent}}。编辑时只调整金额，月份和分类保持不变。</view>
+    <button class="text-button" wx:elif="{{!addingBudgetCategory}}" bindtap="newCategory">＋ 新增分类</button>
+    <view class="dock"><button class="primary" loading="{{savingBudget}}" disabled="{{savingBudget}}" bindtap="saveBudget">保存预算</button><button class="text-button" bindtap="cancelBudget">取消</button></view>
+  </block>
+  <block wx:elif="{{goalEditorOpen}}">
+    <view class="feature"><mz-icon name="flag" tone="blue" size="{{30}}" badge="{{true}}"/><view>{{editingGoalId?goalName:'新建储蓄目标'}}</view><text>记录已存金额，跟踪目标进度。</text></view>
+    <view class="surface">
+      <label class="field">目标名称<input value="{{goalName}}" bindinput="inputGoalName" placeholder="如旅行基金"/></label>
+      <label class="field">目标金额（元）<input type="digit" value="{{goalTarget}}" bindinput="inputGoalTarget" placeholder="0.00"/></label>
+      <label class="field">已存金额（元）<input type="digit" value="{{goalSaved}}" bindinput="inputGoalSaved" placeholder="0.00"/></label>
+      <view class="field">目标日期<picker mode="date" value="{{goalDueDate}}" bindchange="changeGoalDueDate">{{goalDueDate}} 〉</picker></view>
+    </view>
+    <view class="dock"><button class="primary" loading="{{savingGoal}}" disabled="{{savingGoal}}" bindtap="saveGoal">保存目标</button><button class="text-button" bindtap="cancelGoal">取消</button></view>
+  </block>
+  <block wx:elif="{{view==='budget'}}">
+    <view class="surface pad"><view class="sub">{{month}} 月剩余预算</view><view class="amount">{{hiddenAmount?'••••':balanceText}}</view><view class="row__meta">已用 {{hiddenAmount?'••••':spentText}} · 总预算 {{hiddenAmount?'••••':targetText}}</view></view>
+    <view class="section__title between">分类预算<text>{{budgets.length}} 项</text></view>
+    <view class="surface plan" wx:for="{{budgets}}" wx:key="id" data-id="{{item.id}}" bindtap="editBudget">
+      <view class="line"><mz-icon name="{{item.icon.name}}" tone="{{item.icon.tone}}" badge="{{true}}"/><view class="row__main">{{item.category}}</view><text>{{item.progress}}% {{writable?'〉':''}}</text></view>
+      <view class="track"><view style="width:{{item.progress}}%;background:{{item.color}}"/></view>
+      <view class="between">{{hiddenAmount?'••••':item.spentText}}<text>预算 {{hiddenAmount?'••••':item.limitText}}</text></view>
+    </view>
+    <view class="note" wx:if="{{!budgets.length}}">本月还没有设置分类预算。</view>
+    <view class="dock" wx:if="{{writable}}"><button class="primary" bindtap="addBudget">＋ 新增预算</button></view>
+  </block>
+  <block wx:elif="{{view==='goal'}}">
+    <view class="surface pad"><view class="sub">累计已存</view><view class="amount">{{hiddenAmount?'••••':savedText}}</view><view class="row__meta">目标总额 {{hiddenAmount?'••••':targetText}}</view></view>
+    <view class="section__title between">储蓄目标<text>{{goals.length}} 项</text></view>
+    <view class="surface plan" wx:for="{{goals}}" wx:key="id" data-id="{{item.id}}" bindtap="editGoal">
+      <view class="line"><mz-icon name="flag" tone="blue" badge="{{true}}"/><view class="row__main">{{item.name}}</view><text>{{item.progress}}% {{writable?'〉':''}}</text></view>
+      <view class="track"><view style="width:{{item.progress}}%;background:{{item.color}}"/></view>
+      <view class="between">{{hiddenAmount?'••••':item.savedText}}<text>目标 {{hiddenAmount?'••••':item.targetText}}</text></view>
+    </view>
+    <view class="note" wx:if="{{!goals.length}}">还没有设置储蓄目标。</view>
+    <view class="dock" wx:if="{{writable}}"><button class="primary" bindtap="addGoal">＋ 新增目标</button></view>
+  </block>
 </view>

@@ -119,9 +119,12 @@ func (s *service) RecordRepayment(c context.Context, id uint, b, statementID str
 	if e != nil {
 		return nil, encode.NewFinanceError(encode.FinanceValidation, "occurredAt 必须是 ISO 8601")
 	}
-	v, e := s.repository.RecordRepayment(c, id, b, statementID, r.AmountFen, at)
+	v, e := s.repository.RecordRepayment(c, id, b, statementID, financecore.RepaymentInput{AmountFen: r.AmountFen, OccurredAt: at, SourceAccountID: r.SourceAccountID, Version: r.Version, IdempotencyKey: r.IdempotencyKey})
 	if e != nil {
 		return nil, e
 	}
-	return statement(v), nil
+	out := statement(&v.FinanceCreditCardStatement)
+	out.TransactionID = v.TransactionID
+	out.CardID = v.CardID
+	return out, nil
 }

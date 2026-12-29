@@ -430,3 +430,45 @@ func TestPostgresNotificationSubscriptionStateSupportsAuthorizationRequired(t *t
 		VALUES (?,?,?,?,?,?,?,?)
 	`, accountID, "weekly_report", "one_time", "requires_authorization", 0, true, now, now).Error)
 }
+
+func TestRepaymentLinkMigration(t *testing.T) {
+	t.Run("SQLite", func(t *testing.T) {
+		db := openSQLiteTestDatabase(t)
+		migrateSQLiteToVersion(t, db, 11)
+		checkRepaymentMigration(t, db)
+	})
+	t.Run("Postgres", func(t *testing.T) {
+		dsn := os.Getenv("TEST_POSTGRES_URL")
+		if dsn == "" {
+			t.Skip("TEST_POSTGRES_URL not configured")
+		}
+		db := openIsolatedPostgresTestDatabase(t, dsn)
+		migratePostgresToVersion(t, db, 11)
+		checkRepaymentMigration(t, db)
+	})
+}
+
+func checkRepaymentMigration(t *testing.T, db *DB) {
+	t.Helper()
+	require.NoError(t, db.Migrate(t.Context(), "up"))
+	var n int64
+	require.NoError(t, db.Gorm.Table("finance_repayment_links").Count(&n).Error)
+	require.Zero(t, n)
+	require.NoError(t, db.Migrate(t.Context(), "down"))
+	require.False(t, db.Gorm.Migrator().HasTable("finance_repayment_links"))
+	require.NoError(t, db.Migrate(t.Context(), "up"))
+	require.True(t, db.Gorm.Migrator().HasTable("finance_repayment_links"))
+
+	// Use a private test schema so a regression in the guard can only drop fixture data.
+	now := time.Now().UTC()
+	require.NoError(t, db.Gorm.Exec("INSERT INTO finance_users(public_id,display_name,status,created_at,updated_at) VALUES(?,?,?,?,?)", "00000000-0000-7000-8000-000000000011", "用户", "active", now, now).Error)
+	require.NoError(t, db.Gorm.Exec("INSERT INTO finance_books(public_id,owner_account_id,name,kind,timezone,currency,version,created_at,updated_at) SELECT ?,id,?,?,?,?,?,?,? FROM finance_users", "00000000-0000-7000-8000-000000000012", "账本", "personal", "Asia/Shanghai", "CNY", 1, now, now).Error)
+	require.NoError(t, db.Gorm.Exec("INSERT INTO finance_accounts(public_id,book_id,name,type,opening_balance_fen,include_in_net_worth,created_at,updated_at) SELECT ?,id,?,?,?,?,?,? FROM finance_books", "00000000-0000-7000-8000-000000000013", "来源", "cash", 50000, true, now, now).Error)
+	require.NoError(t, db.Gorm.Exec(`INSERT INTO finance_transactions(public_id,book_id,merchant,kind,status,amount_fen,source_account_id,occurred_at,created_by,created_at,updated_at)
+		SELECT ?,a.book_id,'还款','repayment','confirmed',1000,a.id,?,b.owner_account_id,?,? FROM finance_accounts a JOIN finance_books b ON a.book_id=b.id`, "00000000-0000-7000-8000-000000000014", now, now, now).Error)
+	require.NoError(t, db.Gorm.Exec("INSERT INTO finance_repayment_links(transaction_id,book_id,created_at) SELECT id,book_id,? FROM finance_transactions", now).Error)
+	require.ErrorContains(t, db.Migrate(t.Context(), "down"), "finance_repayment_links")
+	require.NoError(t, db.Gorm.Table("finance_repayment_links").Count(&n).Error)
+	require.EqualValues(t, 1, n)
+	require.NoError(t, db.Ready(t.Context()))
+}

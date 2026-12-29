@@ -1,18 +1,14 @@
-<navigation-bar title="服务端调试" color="#171c18" background="#f4f6f1"></navigation-bar>
-<view class="page page--compact">
-  <view class="eyebrow">{{environment}} 环境</view>
+<navigation-bar title="开发环境调试" />
+<view wx:if="{{environment && environment !== 'release'}}" class="page page--dock">
+  <view class="row__meta">{{environment}} 环境</view>
   <view class="title">连接明账服务</view>
-  <view class="subtitle">开发者工具默认连接本机 8080 端口。真机调试请填写电脑可访问的局域网或 HTTPS 地址。</view>
-  <view class="endpoint surface">
-    <view class="endpoint__label">服务地址</view>
-    <input class="endpoint__input" value="{{apiBaseURL}}" bindinput="inputApiBaseURL" placeholder="http://127.0.0.1:8080" auto-focus="false" />
-    <view class="endpoint__hint">地址填写服务根路径，不包含 /api/v1。</view>
-  </view>
-  <view wx:if="{{error}}" class="connection-message connection-message--error" aria-live="polite">{{error}}</view>
-  <view wx:if="{{status}}" class="connection-message" aria-live="polite">{{status}}</view>
-  <view class="button-stack">
-    <button class="primary" loading="{{saving}}" bindtap="saveAndConnect">保存并检查连接</button>
-    <button class="secondary" bindtap="beginLogin">微信登录</button>
-    <button class="text-button" bindtap="goHome">回到今天</button>
+  <view class="subtitle">开发者工具默认连接本机 8080 端口，真机调试请使用设备可访问的地址。</view>
+  <view class="section section__title">服务地址</view>
+  <view class="surface"><view class="row"><mz-icon name="terminal" tone="blue" /><input class="row__main" value="{{apiBaseURL}}" disabled="{{saving}}" bindinput="inputApiBaseURL" placeholder="http://127.0.0.1:8080" /></view></view>
+  <view class="note">填写服务根路径，不包含 /api/v1。</view>
+  <view wx:if="{{error || status}}" class="message {{error ? 'error' : ''}}" aria-live="polite">{{error || status}}</view>
+  <view class="dock">
+    <button class="primary" disabled="{{saving}}" loading="{{saving}}" bindtap="saveAndConnect">保存并检查连接</button>
+    <view class="links"><button class="text-button" disabled="{{saving}}" bindtap="beginLogin">微信登录</button><button class="text-button" disabled="{{saving}}" bindtap="goHome">回到今天</button></view>
   </view>
 </view>

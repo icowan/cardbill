@@ -46,6 +46,12 @@ const visit = directory => {
   }
 }
 visit(root)
+for (const file of sourceFiles.filter(file => file.endsWith('.wxml'))) {
+  const template = fs.readFileSync(file,'utf8')
+  for (const [, name] of template.matchAll(/<mz-icon\b[^>]*?\bname="([a-z0-9-]+)"/g)) {
+    if (!fs.existsSync(path.join(root,'assets/symbols',name + '.png'))) failures.push('缺少图标 '+name)
+  }
+}
 const source = sourceFiles.map(file => fs.readFileSync(file, 'utf8')).join('\n')
 const httpGatewayFile = path.join(root, 'core/http-gateway.ts')
 const runtimeFile = path.join(root, 'core/runtime.ts')
@@ -58,6 +64,7 @@ const nonTransportSource = sourceFiles
 const wxRequest = /wx\s*\.\s*request\b/
 if (wxRequest.test(nonTransportSource)) failures.push('页面或非 HTTP Gateway 模块中出现 wx.request')
 if (!wxRequest.test(httpGatewaySource)) failures.push('真实 HTTP Gateway 未发起 wx.request')
+if (httpGatewaySource.includes("'PATCH'")) failures.push('小程序更新接口不能依赖 PATCH')
 if (/wx\s*\.\s*requestPayment\s*\(/.test(source)) failures.push('前端调用了真实支付 API')
 if (/Math\.random\s*\(/.test(source)) failures.push('Mock 使用了随机结果')
 if (/MockFinanceGateway|MockDatabase/.test(runtimeSource)) failures.push('运行时仍会实例化 Mock 数据源')
@@ -68,9 +75,10 @@ if (/<app-tab-bar\b/.test(source)) failures.push('根页面仍渲染浮动 app-t
 if (/wx\s*\.\s*reLaunch\s*\(\s*\{\s*url:\s*['"]\/pages\/(today|transactions|weekly|assets)\/index/.test(source)) failures.push('子页面返回主入口仍使用 wx.reLaunch')
 
 const todayMarkup = fs.readFileSync(path.join(root, 'pages/today/index.wxml'), 'utf8')
-if (!/right-icon=/.test(todayMarkup) || /slot=["']right["']/.test(todayMarkup)) failures.push('首页导航未使用组件内右侧图标操作')
+if (!todayMarkup.includes('action-icon="settings"') || !todayMarkup.includes('bind:rightaction="openSettings"')) failures.push('缺少首页导航设置入口')
 const transactionMarkup = fs.readFileSync(path.join(root, 'pages/transactions/index.wxml'), 'utf8')
-if (!/class=["']chip-scroll["']/.test(transactionMarkup) || !/class=["']chip-row["']/.test(transactionMarkup)) failures.push('流水切换未使用横向滚动容器')
+if (!transactionMarkup.includes('class="tabs"') || !transactionMarkup.includes('bindtap="switchView"')) failures.push('缺少流水分段导航')
+if (!transactionMarkup.includes('bindtap="openCapture"')) failures.push('缺少新增流水操作')
 const captureMarkup = fs.readFileSync(path.join(root, 'flows/pages/capture/index.wxml'), 'utf8')
 if (!/class=["']capture-primary/.test(captureMarkup) || !/class=["']capture-secondary/.test(captureMarkup)) failures.push('采集入口缺少主次分层')
 const familyMarkup = fs.readFileSync(path.join(root, 'flows/pages/family/index.wxml'), 'utf8')
@@ -79,7 +87,7 @@ if (!/permission-list/.test(familyMarkup) || !/family-danger/.test(familyMarkup)
 const settingsMarkup = fs.readFileSync(path.join(root, 'flows/pages/settings/index.wxml'), 'utf8')
 if (!/danger-zone/.test(settingsMarkup)) failures.push('设置页注销操作未放入危险区')
 const assetsMarkup = fs.readFileSync(path.join(root, 'pages/assets/index.wxml'), 'utf8')
-if (!/class=["']family__icon["']/.test(assetsMarkup)) failures.push('家底页家庭入口未使用固定图标按钮')
+if (!assetsMarkup.includes('action-icon="users"') || !assetsMarkup.includes('bind:rightaction="openFamily"')) failures.push('家底页缺少家庭成员入口')
 const loginMarkup = fs.readFileSync(path.join(root, 'auth/pages/login/index.wxml'), 'utf8')
 const loginStyles = fs.readFileSync(path.join(root, 'auth/pages/login/index.less'), 'utf8')
 const loginSource = fs.readFileSync(path.join(root, 'auth/pages/login/index.ts'), 'utf8')

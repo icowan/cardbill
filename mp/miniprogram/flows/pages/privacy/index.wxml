@@ -1,11 +1,17 @@
-<navigation-bar title="隐私偏好" color="#171c18" background="#f4f6f1"></navigation-bar>
-<view class="page page--compact">
-  <view class="eyebrow">隐私与数据</view><view class="title">你决定数据怎么留</view><view class="subtitle">设置会保存到服务端账号。没有开启的授权不会被前端默认替你打开。</view>
-  <state-panel wx:if="{{loading}}" state="loading" title="正在读取偏好" message="请稍等一下。"></state-panel>
-  <state-panel wx:elif="{{unavailable}}" state="empty" title="隐私偏好暂不可用" message="服务端尚未开启隐私偏好接口。"></state-panel>
-  <state-panel wx:elif="{{error && !preferences}}" state="error" title="隐私偏好读取失败" message="{{error}}" action-label="重新读取" bind:action="retry"></state-panel>
+<navigation-bar title="隐私偏好" />
+<view class="page">
+  <view class="feature"><mz-icon name="shield-check" tone="green" badge="{{true}}" size="{{36}}" /><view class="title">隐私与数据</view><view class="subtitle">选择原图保留多久，管理分析授权。</view></view>
+  <state-panel wx:if="{{loading}}" state="loading" title="正在读取偏好" />
+  <state-panel wx:elif="{{unavailable}}" state="empty" title="隐私偏好暂不可用" message="服务端尚未开启隐私偏好。" />
+  <state-panel wx:elif="{{error && !preferences}}" state="error" title="隐私偏好读取失败" message="{{error}}" action-label="重新读取" bind:action="retry" />
   <block wx:elif="{{preferences}}">
     <view wx:if="{{error}}" class="privacy-error" aria-role="alert">{{error}}</view>
-    <view class="surface privacy-list"><view class="privacy-row"><view class="privacy-row__main"><view class="privacy-row__title">识别原图留存</view><view class="privacy-row__meta">删除后不能再次从原图恢复识别结果。</view></view><picker range="{{retentionOptions}}" value="{{retentionIndex}}" bindchange="changeRetention"><view class="picker-value">{{retentionOptions[retentionIndex]}}</view></picker></view><view class="privacy-row"><view class="privacy-row__main"><view class="privacy-row__title">改进服务分析</view><view class="privacy-row__meta">只记录同意后的分析数据，不影响手动记账和导出。</view></view><switch checked="{{preferences.analyticsConsent}}" disabled="{{saving}}" bindchange="toggleAnalytics" color="#176b4d"></switch></view></view>
+    <view class="section section__title">凭证识别</view>
+    <picker class="surface" range="{{retentionOptions}}" value="{{retentionIndex}}" disabled="{{saving}}" bindchange="changeRetention"><view class="row">原图留存<text class="retention">{{retentionOptions[retentionIndex]}}</text><mz-icon name="chevron-right" tone="muted"/></view></picker>
+    <view class="note">删除原图不会影响已入账的流水，但无法再从原图恢复识别结果。</view>
+    <view class="section section__title">数据分析</view>
+    <view class="surface"><view class="row"><text class="row__main">改进服务分析</text><switch checked="{{preferences.analyticsConsent}}" disabled="{{saving}}" bindchange="toggleAnalytics" color="#ff5b29"/></view></view>
+    <view class="note">关闭后仍可以手动记账和导出数据。</view>
   </block>
+  <navigator class="surface section" url="/flows/pages/privacy-policy/index"><view class="row"><mz-icon name="file-text" tone="blue" badge="{{true}}"/><text class="row__main">明账隐私政策</text><mz-icon name="chevron-right" tone="muted"/></view></navigator>
 </view>

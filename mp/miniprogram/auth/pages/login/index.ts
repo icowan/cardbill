@@ -1,4 +1,4 @@
-export {}
+import { navigationLayout } from '../../../utils/navigation'
 
 const app = getApp<IAppOption>()
 
@@ -20,12 +20,14 @@ function requestWechatLoginCode(): Promise<string> {
 }
 
 Page({
-  data: { loading: false, error: '', displayName: '', policyVersion: DEFAULT_POLICY_VERSION, privacyNeedsAuthorization: true, privacyAgreed: false, appConsent: false, returnTo: '' },
+  data: { navHeight: 92, renewConsent: false, loading: false, error: '', displayName: '', policyVersion: DEFAULT_POLICY_VERSION, privacyNeedsAuthorization: true, privacyAgreed: false, appConsent: false, returnTo: '' },
   onLoad(options: Record<string, string | undefined>) {
+    this.setData({ navHeight: navigationLayout().height })
     const session = app.globalData.store?.session
-    this.setData({ returnTo: options.returnTo || '', policyVersion: session?.privacyPolicyVersion || DEFAULT_POLICY_VERSION, privacyNeedsAuthorization: session?.privacyConsentRequired ?? true })
+    this.setData({ renewConsent: Boolean(session?.privacyConsentRequired), returnTo: options.returnTo || '', policyVersion: session?.privacyPolicyVersion || DEFAULT_POLICY_VERSION, privacyNeedsAuthorization: session?.privacyConsentRequired ?? true })
     if (typeof wx.getPrivacySetting === 'function') wx.getPrivacySetting({ success: result => { this.setData({ privacyNeedsAuthorization: result.needAuthorization }) } })
   },
+  browse() { wx.switchTab({ url: '/pages/today/index' }) },
   onPrivacyAuthorized() { this.setData({ privacyAgreed: true }); if (this.data.appConsent) void this.startLogin() },
   onConsentChange(event: WechatMiniprogram.CheckboxGroupChange) { this.setData({ appConsent: event.detail.value.includes('agree') }) },
   onDisplayNameInput(event: WechatMiniprogram.Input) { this.setData({ displayName: event.detail.value }) },

@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/icowan/cardbill/internal/encode"
 	"github.com/icowan/cardbill/internal/mingzhang/model"
+	"github.com/icowan/cardbill/internal/repository/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -60,7 +61,7 @@ type Repository interface {
 	ListCategories(ctx context.Context, accountID uint, bookPublicID string) ([]model.FinanceCategory, error)
 	CreateCategory(ctx context.Context, accountID uint, bookPublicID string, input CategoryInput) (*model.FinanceCategory, error)
 	CreateTransaction(ctx context.Context, accountID uint, bookPublicID, idempotencyKey, bodyHash string, input TransactionInput) (*TransactionDTO, error)
-	ListTransactions(ctx context.Context, accountID uint, bookPublicID string, filter TransactionFilter) ([]TransactionDTO, string, error)
+	ListTransactions(ctx context.Context, accountID uint, bookPublicID string, filter TransactionFilter) (*TransactionPage, error)
 	ListDeletedTransactions(ctx context.Context, accountID uint, bookPublicID string) ([]TransactionDTO, error)
 	GetTransaction(ctx context.Context, accountID uint, bookPublicID, publicID string) (*TransactionDTO, error)
 	UpdateTransaction(ctx context.Context, accountID uint, bookPublicID, publicID string, input TransactionInput, expectedVersion int64) (*TransactionDTO, error)
@@ -79,7 +80,7 @@ type Repository interface {
 	UpdateLiability(ctx context.Context, accountID uint, bookPublicID, publicID string, input LiabilityPatchInput) (*model.FinanceLiability, error)
 	DeleteLiability(ctx context.Context, accountID uint, bookPublicID, publicID string) error
 	SaveStatement(ctx context.Context, accountID uint, bookPublicID string, input StatementInput) (*model.FinanceCreditCardStatement, error)
-	RecordRepayment(ctx context.Context, accountID uint, bookPublicID, statementPublicID string, amount int64, occurredAt time.Time) (*model.FinanceCreditCardStatement, error)
+	RecordRepayment(ctx context.Context, accountID uint, bookPublicID, statementPublicID string, input RepaymentInput) (*RepaymentResult, error)
 	ValidateRecognitionTransactions(ctx context.Context, accountID uint, bookPublicID string, inputs []RecognitionTransactionInput, requireExisting bool) error
 	RecordRecognitionRepayment(ctx context.Context, accountID uint, bookPublicID string, input RecognitionRepaymentInput) (*TransactionDTO, error)
 	Report(ctx context.Context, accountID uint, bookPublicID string, from, to time.Time) (*ReportData, error)
@@ -120,12 +121,18 @@ type CategoryInput struct {
 	Name, Kind string
 }
 type TransactionFilter struct {
-	Status, Category string
-	BeforeOccurredAt *time.Time
-	BeforePublicID   string
-	Limit            int
+	Status, Category, CategoryID, Month string
+	BeforeOccurredAt                    *time.Time
+	BeforePublicID                      string
+	Limit                               int
+}
+type TransactionPage struct {
+	Items               []TransactionDTO
+	Next                string
+	IncomeFen, SpentFen int64
 }
 type TransactionDTO struct {
+	RepaymentLink, StatementID                              string
 	ID, Merchant, Note, Kind, Status, AccountName, Category string
 	SourceAccountID, DestinationAccountID, CategoryID       string
 	AmountFen                                               int64
@@ -189,6 +196,7 @@ type CategoryAmount struct {
 	AmountFen int64
 }
 type ReportData struct {
+	Daily               map[string]int64
 	SpentFen, IncomeFen int64
 	TransactionCount    int64
 	Categories          []CategoryAmount
@@ -883,7 +891,7 @@ func (r *repository) CreateTransaction(ctx context.Context, accountID uint, book
 		if err := rr.db.Create(&record).Error; err != nil {
 			return err
 		}
-		created, err := rr.createTransaction(ctx, accountID, bookPublicID, input)
+		created, err := rr.createTransaction(ctx, accountID, bookPublicID, input, nil)
 		if err != nil {
 			return err
 		}
@@ -900,7 +908,7 @@ func (r *repository) CreateTransaction(ctx context.Context, accountID uint, book
 	return out, err
 }
 
-func (r *repository) createTransaction(ctx context.Context, accountID uint, bookPublicID string, input TransactionInput) (*TransactionDTO, error) {
+func (r *repository) createTransaction(ctx context.Context, accountID uint, bookPublicID string, input TransactionInput, repaymentID *uint) (*TransactionDTO, error) {
 	book, err := r.GetWritableBook(ctx, accountID, bookPublicID)
 	if err != nil {
 		return nil, err
@@ -919,6 +927,11 @@ func (r *repository) createTransaction(ctx context.Context, accountID uint, book
 	}
 	if err := r.db.WithContext(ctx).Create(&txModel).Error; err != nil {
 		return nil, err
+	}
+	if input.Kind == "repayment" {
+		if err := r.db.WithContext(ctx).Create(&types.FinanceRepaymentLink{TransactionID: txModel.ID, BookID: book.ID, StatementRepaymentID: repaymentID, CreatedAt: now}).Error; err != nil {
+			return nil, err
+		}
 	}
 	entry := model.FinanceJournalEntry{PublicID: newPublicID(), BookID: book.ID, TransactionID: txModel.ID, Status: "draft", EntryType: "original", CreatedAt: now}
 	if err := r.db.WithContext(ctx).Create(&entry).Error; err != nil {
@@ -1010,14 +1023,21 @@ func (r *repository) projectTransaction(ctx context.Context, v *model.FinanceTra
 		value := v.DeletedAt.Time
 		deletedAt = &value
 	}
-	return &TransactionDTO{ID: v.PublicID, Merchant: v.Merchant, Note: v.Note, Kind: v.Kind, Status: v.Status, AccountName: account.Name, Category: category, SourceAccountID: account.PublicID, DestinationAccountID: destinationAccountID, CategoryID: categoryID, AmountFen: v.AmountFen, OccurredAt: v.OccurredAt, CreatedAt: v.CreatedAt, DeletedAt: deletedAt, Version: v.Version}, nil
+	link, statementID, err := r.repaymentInfo(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	return &TransactionDTO{RepaymentLink: link, StatementID: statementID, ID: v.PublicID, Merchant: v.Merchant, Note: v.Note, Kind: v.Kind, Status: v.Status, AccountName: account.Name, Category: category, SourceAccountID: account.PublicID, DestinationAccountID: destinationAccountID, CategoryID: categoryID, AmountFen: v.AmountFen, OccurredAt: v.OccurredAt, CreatedAt: v.CreatedAt, DeletedAt: deletedAt, Version: v.Version}, nil
 }
 
-func (r *repository) ListTransactions(ctx context.Context, accountID uint, bookPublicID string, filter TransactionFilter) ([]TransactionDTO, string, error) {
+func (r *repository) ListTransactions(ctx context.Context, accountID uint, bookPublicID string, filter TransactionFilter) (*TransactionPage, error) {
 	book, err := r.GetAuthorizedBook(ctx, accountID, bookPublicID)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
+	return r.listTransactions(ctx, book, filter, true)
+}
+func (r *repository) listTransactions(ctx context.Context, book *model.FinanceBook, filter TransactionFilter, includeSummary bool) (*TransactionPage, error) {
 	limit := filter.Limit
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -1026,12 +1046,42 @@ func (r *repository) ListTransactions(ctx context.Context, accountID uint, bookP
 	if filter.Status != "" {
 		q = q.Where("status=?", filter.Status)
 	}
+	if filter.Month != "" {
+		loc, err := time.LoadLocation(book.Timezone)
+		if err != nil {
+			return nil, err
+		}
+		start, err := time.ParseInLocation("2006-01", filter.Month, loc)
+		if err != nil {
+			return nil, encode.NewFinanceError(encode.FinanceValidation, "month 必须是 YYYY-MM")
+		}
+		q = q.Where("occurred_at>=? AND occurred_at<?", start.UTC(), start.AddDate(0, 1, 0).UTC())
+	}
+	if filter.CategoryID != "" || filter.Category != "" {
+		cats := r.db.WithContext(ctx).Model(&model.FinanceCategory{}).Select("id").Where("book_id=?", book.ID)
+		if filter.CategoryID != "" {
+			cats = cats.Where("public_id=?", filter.CategoryID)
+		}
+		if filter.Category != "" {
+			cats = cats.Where("name=?", filter.Category)
+		}
+		q = q.Where("category_id IN (?)", cats)
+	}
+	page := &TransactionPage{}
+	if includeSummary {
+		var totals struct{ IncomeFen, SpentFen int64 }
+		if err := q.Session(&gorm.Session{}).Select(`COALESCE(SUM(CASE WHEN kind='expense' THEN amount_fen WHEN kind='refund' THEN -amount_fen ELSE 0 END),0) spent_fen,
+ COALESCE(SUM(CASE WHEN kind='income' THEN amount_fen ELSE 0 END),0) income_fen`).Scan(&totals).Error; err != nil {
+			return nil, err
+		}
+		page.SpentFen, page.IncomeFen = totals.SpentFen, totals.IncomeFen
+	}
 	if filter.BeforeOccurredAt != nil {
 		q = q.Where("occurred_at < ? OR (occurred_at = ? AND public_id < ?)", *filter.BeforeOccurredAt, *filter.BeforeOccurredAt, filter.BeforePublicID)
 	}
 	var rows []model.FinanceTransaction
 	if err := q.Order("occurred_at DESC, public_id DESC").Limit(limit + 1).Find(&rows).Error; err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	next := ""
 	if len(rows) > limit {
@@ -1043,13 +1093,12 @@ func (r *repository) ListTransactions(ctx context.Context, accountID uint, bookP
 	for i := range rows {
 		v, err := r.projectTransaction(ctx, &rows[i])
 		if err != nil {
-			return nil, "", err
+			return nil, err
 		}
-		if filter.Category == "" || v.Category == filter.Category {
-			out = append(out, *v)
-		}
+		out = append(out, *v)
 	}
-	return out, next, nil
+	page.Items, page.Next = out, next
+	return page, nil
 }
 func (r *repository) GetTransaction(ctx context.Context, accountID uint, bookPublicID, publicID string) (*TransactionDTO, error) {
 	book, err := r.GetAuthorizedBook(ctx, accountID, bookPublicID)
@@ -1103,6 +1152,26 @@ func (r *repository) UpdateTransaction(ctx context.Context, accountID uint, book
 		}
 		if old.Version != expectedVersion {
 			return conflict("交易已被其他设备修改")
+		}
+		if old.Kind == "repayment" {
+			existing, err := rr.projectTransaction(ctx, &old)
+			if err != nil {
+				return err
+			}
+			if existing.RepaymentLink != "standalone" {
+				if input.Kind != old.Kind || input.AmountFen != old.AmountFen || input.SourceAccountID != existing.SourceAccountID || input.DestinationAccountID != existing.DestinationAccountID || input.CategoryID != existing.CategoryID || (!input.OccurredAt.Equal(old.OccurredAt) && !input.OccurredAt.Equal(old.OccurredAt.Truncate(time.Second))) {
+					return conflict("关联或历史还款只能修改摘要和备注")
+				}
+				input.OccurredAt = old.OccurredAt
+			} else if input.Kind != "repayment" {
+				if err := rr.db.Where("transaction_id=? AND book_id=? AND statement_repayment_id IS NULL", old.ID, book.ID).Delete(&types.FinanceRepaymentLink{}).Error; err != nil {
+					return err
+				}
+			}
+		} else if input.Kind == "repayment" {
+			if err := rr.db.Create(&types.FinanceRepaymentLink{TransactionID: old.ID, BookID: book.ID, CreatedAt: time.Now().UTC()}).Error; err != nil {
+				return err
+			}
 		}
 		src, dst, cat, err := rr.resolveTransactionRefs(ctx, book.ID, input)
 		if err != nil {
@@ -1178,34 +1247,11 @@ func (r *repository) UpdateTransaction(ctx context.Context, accountID uint, book
 	return out, err
 }
 func (r *repository) DeleteTransaction(ctx context.Context, accountID uint, bookPublicID, publicID string, expectedVersion int64) error {
-	book, err := r.GetWritableBook(ctx, accountID, bookPublicID)
-	if err != nil {
-		return err
-	}
-	now := time.Now().UTC()
-	res := r.db.WithContext(ctx).Model(&model.FinanceTransaction{}).Where("book_id=? AND public_id=? AND version=? AND deleted_at IS NULL", book.ID, publicID, expectedVersion).Updates(map[string]any{"deleted_at": now, "version": expectedVersion + 1, "updated_at": now})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected != 1 {
-		return conflict("交易不存在或版本冲突")
-	}
-	return nil
+	_, err := r.changeDeletion(ctx, accountID, bookPublicID, publicID, expectedVersion, false)
+	return err
 }
 func (r *repository) RestoreTransaction(ctx context.Context, accountID uint, bookPublicID, publicID string, expectedVersion int64) (*TransactionDTO, error) {
-	book, err := r.GetWritableBook(ctx, accountID, bookPublicID)
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now().UTC()
-	res := r.db.WithContext(ctx).Unscoped().Model(&model.FinanceTransaction{}).Where("book_id=? AND public_id=? AND version=? AND deleted_at IS NOT NULL AND deleted_at>=?", book.ID, publicID, expectedVersion, now.Add(-30*24*time.Hour)).Updates(map[string]any{"deleted_at": nil, "version": expectedVersion + 1, "updated_at": now})
-	if res.Error != nil {
-		return nil, res.Error
-	}
-	if res.RowsAffected != 1 {
-		return nil, conflict("交易不可恢复或版本冲突")
-	}
-	return r.GetTransaction(ctx, accountID, bookPublicID, publicID)
+	return r.changeDeletion(ctx, accountID, bookPublicID, publicID, expectedVersion, true)
 }
 
 func (r *repository) GetBaseline(ctx context.Context, accountID uint, bookPublicID string) (*model.FinanceCashflowBaseline, error) {
@@ -1234,6 +1280,16 @@ func (r *repository) SaveBaseline(ctx context.Context, accountID uint, bookPubli
 	}
 	return &v, nil
 }
+
+// All ledger timestamps are stored in UTC. SQLite stores the offset suffix
+// as text, so use just the whole seconds before applying Shanghai time.
+func (r *repository) postingDateSQL() string {
+	if r.db.Dialector.Name() == "sqlite" {
+		return "date(substr(p.occurred_at,1,19),'+8 hours')"
+	}
+	return "to_char(p.occurred_at AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD')"
+}
+
 func (r *repository) ListBudgets(ctx context.Context, accountID uint, bookPublicID string) ([]BudgetDTO, error) {
 	book, err := r.GetAuthorizedBook(ctx, accountID, bookPublicID)
 	if err != nil {
@@ -1244,7 +1300,7 @@ func (r *repository) ListBudgets(ctx context.Context, accountID uint, bookPublic
 		LimitFen, SpentFen                     int64
 	}
 	var rows []row
-	err = r.db.WithContext(ctx).Raw(`SELECT b.public_id,c.public_id category_id,c.name category,b.period,b.limit_fen,COALESCE(SUM(CASE WHEN p.side='debit' THEN p.amount_fen ELSE -p.amount_fen END),0) spent_fen FROM finance_budgets b JOIN finance_categories c ON c.id=b.category_id LEFT JOIN finance_current_postings p ON p.category_id=c.id AND p.kind IN ('expense','refund') AND substr(CAST(p.occurred_at AS TEXT),1,7)=b.period WHERE b.book_id=? GROUP BY b.id,b.public_id,c.public_id,c.name,b.period,b.limit_fen ORDER BY b.period DESC,c.name`, book.ID).Scan(&rows).Error
+	err = r.db.WithContext(ctx).Raw(`SELECT b.public_id,c.public_id category_id,c.name category,b.period,b.limit_fen,COALESCE(SUM(CASE WHEN p.side='debit' THEN p.amount_fen ELSE -p.amount_fen END),0) spent_fen FROM finance_budgets b JOIN finance_categories c ON c.id=b.category_id LEFT JOIN finance_current_postings p ON p.category_id=c.id AND p.kind IN ('expense','refund') AND p.book_id=b.book_id AND substr(`+r.postingDateSQL()+`,1,7)=b.period WHERE b.book_id=? GROUP BY b.id,b.public_id,c.public_id,c.name,b.period,b.limit_fen ORDER BY b.period DESC,c.name`, book.ID).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -1511,51 +1567,6 @@ func (r *repository) SaveStatement(ctx context.Context, accountID uint, bookPubl
 	}
 	return &v, err
 }
-func (r *repository) RecordRepayment(ctx context.Context, accountID uint, bookPublicID, statementPublicID string, amount int64, occurredAt time.Time) (*model.FinanceCreditCardStatement, error) {
-	if amount <= 0 || occurredAt.IsZero() {
-		return nil, encode.NewFinanceError(encode.FinanceValidation, "还款金额或时间无效")
-	}
-	book, err := r.GetWritableBook(ctx, accountID, bookPublicID)
-	if err != nil {
-		return nil, err
-	}
-	var out model.FinanceCreditCardStatement
-	err = r.WithinTransaction(ctx, func(repo Repository) error {
-		rr := repo.(*repository)
-		if err := rr.db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("book_id=? AND public_id=?", book.ID, statementPublicID).First(&out).Error; err != nil {
-			return notFound("账单不存在")
-		}
-		if out.PaidFen+amount > out.TotalFen {
-			return encode.NewFinanceError(encode.FinanceValidation, "还款金额超过未还金额")
-		}
-		var source, destination model.FinanceAccount
-		if err := rr.db.Where("book_id = ? AND type IN ?", book.ID, []string{"cash", "debit"}).Order("id").First(&source).Error; err != nil {
-			return encode.NewFinanceError(encode.FinanceValidation, "请先创建现金或储蓄账户")
-		}
-		if err := rr.db.Where("id = ? AND book_id = ? AND type = 'credit'", out.AccountID, book.ID).First(&destination).Error; err != nil {
-			return encode.NewFinanceError(encode.FinanceValidation, "账单关联的信用账户无效")
-		}
-		now := time.Now().UTC()
-		repayment := model.FinanceStatementRepayment{PublicID: newPublicID(), BookID: book.ID, StatementID: out.ID, AmountFen: amount, OccurredAt: occurredAt.UTC(), CreatedBy: accountID, CreatedAt: now}
-		if err := rr.db.Create(&repayment).Error; err != nil {
-			return err
-		}
-		if _, err := rr.createTransaction(ctx, accountID, bookPublicID, TransactionInput{Merchant: "信用卡还款", Kind: "repayment", AmountFen: amount, SourceAccountID: source.PublicID, DestinationAccountID: destination.PublicID, OccurredAt: occurredAt}); err != nil {
-			return err
-		}
-		out.PaidFen += amount
-		if out.PaidFen == out.TotalFen {
-			out.Status = "paid"
-		} else {
-			out.Status = "partial"
-		}
-		out.Version++
-		out.UpdatedAt = now
-		return rr.db.Save(&out).Error
-	})
-	return &out, err
-}
-
 func (r *repository) ValidateRecognitionTransactions(ctx context.Context, accountID uint, bookPublicID string, inputs []RecognitionTransactionInput, requireExisting bool) error {
 	if len(inputs) == 0 {
 		return encode.NewFinanceError(encode.FinanceValidation, "至少需要一笔识别交易")
@@ -1668,22 +1679,8 @@ func (r *repository) RecordRecognitionRepayment(ctx context.Context, accountID u
 		if err := rr.db.Create(&record).Error; err != nil {
 			return err
 		}
-		created, err := rr.createTransaction(ctx, accountID, bookPublicID, transactionInput)
+		created, err := rr.createLinkedRepayment(ctx, accountID, bookPublicID, &statement, transactionInput)
 		if err != nil {
-			return err
-		}
-		repayment := model.FinanceStatementRepayment{PublicID: newPublicID(), BookID: book.ID, StatementID: statement.ID, AmountFen: input.AmountFen, OccurredAt: input.OccurredAt.UTC(), CreatedBy: accountID, CreatedAt: now}
-		if err := rr.db.Create(&repayment).Error; err != nil {
-			return err
-		}
-		statement.PaidFen += input.AmountFen
-		statement.Status = "partial"
-		if statement.PaidFen == statement.TotalFen {
-			statement.Status = "paid"
-		}
-		statement.Version++
-		statement.UpdatedAt = now
-		if err := rr.db.Save(&statement).Error; err != nil {
 			return err
 		}
 		payload, err := json.Marshal(created)
@@ -1717,11 +1714,27 @@ func (r *repository) Report(ctx context.Context, accountID uint, bookPublicID st
 	if err != nil {
 		return nil, err
 	}
-	recent, _, err := r.ListTransactions(ctx, accountID, bookPublicID, TransactionFilter{Limit: 5})
+	if to.Equal(from.AddDate(0, 0, 7)) {
+		var days []struct {
+			Day       string
+			AmountFen int64
+		}
+		err = r.db.WithContext(ctx).Raw(`SELECT `+r.postingDateSQL()+` AS day,
+ SUM(CASE WHEN p.side='debit' THEN p.amount_fen ELSE -p.amount_fen END) amount_fen
+ FROM finance_current_postings p WHERE p.book_id=? AND p.category_id IS NOT NULL AND p.kind IN ('expense','refund') AND p.occurred_at>=? AND p.occurred_at<? GROUP BY 1`, book.ID, from.UTC(), to.UTC()).Scan(&days).Error
+		if err != nil {
+			return nil, err
+		}
+		out.Daily = make(map[string]int64, len(days))
+		for _, day := range days {
+			out.Daily[day.Day] = day.AmountFen
+		}
+	}
+	recent, err := r.listTransactions(ctx, book, TransactionFilter{Limit: 5}, false)
 	if err != nil {
 		return nil, err
 	}
-	out.Recent = recent
+	out.Recent = recent.Items
 	return out, nil
 }
 func (r *repository) GetReportAction(ctx context.Context, accountID uint, bookPublicID, weekStart string) (string, error) {

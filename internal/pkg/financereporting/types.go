@@ -1,6 +1,7 @@
 package financereporting
 
 type SafeToSpend struct {
+	MonthlySpentFen     int64  `json:"monthlySpentFen"`
 	AmountFen           int64  `json:"amountFen"`
 	Status              string `json:"status"`
 	IncomeFen           int64  `json:"incomeFen"`
@@ -18,15 +19,17 @@ type Task struct {
 	Route  string `json:"route"`
 }
 type Transaction struct {
-	ID          string `json:"id"`
-	Kind        string `json:"kind"`
-	Merchant    string `json:"merchant"`
-	Category    string `json:"category"`
-	AmountFen   int64  `json:"amountFen"`
-	AccountName string `json:"accountName"`
-	OccurredAt  string `json:"occurredAt"`
-	Status      string `json:"status"`
-	Note        string `json:"note,omitempty"`
+	RepaymentLink string `json:"repaymentLink,omitempty"`
+	StatementID   string `json:"statementId,omitempty"`
+	ID            string `json:"id"`
+	Kind          string `json:"kind"`
+	Merchant      string `json:"merchant"`
+	Category      string `json:"category"`
+	AmountFen     int64  `json:"amountFen"`
+	AccountName   string `json:"accountName"`
+	OccurredAt    string `json:"occurredAt"`
+	Status        string `json:"status"`
+	Note          string `json:"note,omitempty"`
 }
 type Book struct {
 	ID   string `json:"id"`
@@ -46,20 +49,36 @@ type CategorySummary struct {
 	AmountFen int64  `json:"amountFen"`
 	Percent   int    `json:"percent"`
 }
+type DailyAmount struct {
+	Date      string `json:"date"`
+	AmountFen int64  `json:"amountFen"`
+}
 type WeeklyReport struct {
-	WeekLabel       string            `json:"weekLabel"`
-	Status          string            `json:"status"`
-	SpentFen        int64             `json:"spentFen"`
-	ChangePercent   int               `json:"changePercent"`
-	TopCategory     string            `json:"topCategory"`
-	Insight         string            `json:"insight"`
-	Action          string            `json:"action"`
-	CategorySummary []CategorySummary `json:"categorySummary"`
+	IncomeFen        int64             `json:"incomeFen"`
+	PreviousSpentFen int64             `json:"previousSpentFen"`
+	Daily            []DailyAmount     `json:"daily"`
+	WeekLabel        string            `json:"weekLabel"`
+	Status           string            `json:"status"`
+	SpentFen         int64             `json:"spentFen"`
+	ChangePercent    int               `json:"changePercent"`
+	TopCategory      string            `json:"topCategory"`
+	Insight          string            `json:"insight"`
+	Action           string            `json:"action"`
+	CategorySummary  []CategorySummary `json:"categorySummary"`
+}
+type Period struct {
+	Period           string `json:"period"`
+	IncomeFen        int64  `json:"incomeFen"`
+	SpentFen         int64  `json:"spentFen"`
+	BalanceFen       int64  `json:"balanceFen"`
+	TransactionCount int64  `json:"transactionCount"`
 }
 type AnalyticsSnapshot struct {
-	Title   string           `json:"title"`
-	Summary string           `json:"summary"`
-	Points  []AnalyticsPoint `json:"points"`
+	Periods  []Period         `json:"periods,omitempty"`
+	TotalFen int64            `json:"totalFen"`
+	Title    string           `json:"title"`
+	Summary  string           `json:"summary"`
+	Points   []AnalyticsPoint `json:"points"`
 }
 type AnalyticsPoint struct {
 	Label     string `json:"label"`
