@@ -64,6 +64,8 @@ func BenchmarkReport100KPostgres(b *testing.B) {
 	enableErr := raw.Exec("ALTER TABLE finance_journal_lines ENABLE TRIGGER finance_journal_balance").Error
 	require.NoError(b, seedErr)
 	require.NoError(b, enableErr)
+	// Each benchmark round replaces all rows. Plan against this round's book and postings.
+	require.NoError(b, raw.Exec("ANALYZE finance_transactions, finance_journal_entries, finance_journal_lines, finance_categories").Error)
 	var unbalanced int64
 	require.NoError(b, raw.Raw("SELECT COUNT(*) FROM (SELECT entry_id FROM finance_journal_lines GROUP BY entry_id HAVING SUM(CASE WHEN side='debit' THEN amount_fen ELSE 0 END) <> SUM(CASE WHEN side='credit' THEN amount_fen ELSE 0 END)) entries").Scan(&unbalanced).Error)
 	require.Zero(b, unbalanced)
