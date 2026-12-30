@@ -40,6 +40,10 @@ func BenchmarkReport100KPostgres(b *testing.B) {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	require.NoError(b, raw.Exec("ALTER TABLE finance_journal_lines DISABLE TRIGGER finance_journal_balance").Error)
 	seedErr := raw.Transaction(func(tx *gorm.DB) error {
+		// Bulk fixture writes may exceed the query timeout on shared CI runners.
+		if err := tx.Exec("SET LOCAL statement_timeout = '60s'").Error; err != nil {
+			return err
+		}
 		if err := tx.Exec(`INSERT INTO finance_transactions(public_id,book_id,merchant,note,kind,status,amount_fen,source_account_id,category_id,version,occurred_at,created_by,created_at,updated_at) SELECT md5('tx'||g)::uuid,?,'基准交易','','expense','confirmed',100,?,?,1,?::timestamptz + ((g % 365)||' days')::interval,?,NOW(),NOW() FROM generate_series(1,100000) g`, book.ID, accountID, categoryID, start, user.ID).Error; err != nil {
 			return err
 		}
@@ -60,6 +64,8 @@ func BenchmarkReport100KPostgres(b *testing.B) {
 	enableErr := raw.Exec("ALTER TABLE finance_journal_lines ENABLE TRIGGER finance_journal_balance").Error
 	require.NoError(b, seedErr)
 	require.NoError(b, enableErr)
+	// Each benchmark round replaces all rows. Plan against this round's book and postings.
+	require.NoError(b, raw.Exec("ANALYZE finance_transactions, finance_journal_entries, finance_journal_lines, finance_categories").Error)
 	var unbalanced int64
 	require.NoError(b, raw.Raw("SELECT COUNT(*) FROM (SELECT entry_id FROM finance_journal_lines GROUP BY entry_id HAVING SUM(CASE WHEN side='debit' THEN amount_fen ELSE 0 END) <> SUM(CASE WHEN side='credit' THEN amount_fen ELSE 0 END)) entries").Scan(&unbalanced).Error)
 	require.Zero(b, unbalanced)
